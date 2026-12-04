@@ -314,18 +314,22 @@ export function registerAuth(program: Command): void {
       // three possible origins and a tenant may simply be unset.
       const effective = getActiveProfile();
       const stored = loadConfig().profiles[profileName] ?? {};
-      const from = (envName: string, storedValue: string | undefined, fallback: string) => {
+      // Takes whether a value is stored, never the value: where a key came
+      // from needs no part of the key.
+      const from = (envName: string, isStored: boolean, fallback: string) => {
         const raw = process.env[envName];
         if (raw !== undefined && raw.trim() !== '') return 'environment';
-        if (storedValue !== undefined) return 'profile';
+        if (isStored) return 'profile';
         return fallback;
       };
+      // The last four characters, enough to tell two keys apart; no more of
+      // the key is printed.
       const apiKey = effective.apiKey;
-      const masked = apiKey ? (apiKey.length > 12 ? apiKey.slice(0, 8) + '...' + apiKey.slice(-4) : '***') : 'not set';
+      const masked = apiKey ? (apiKey.length > 12 ? `…${apiKey.slice(-4)}` : '***') : 'not set';
       const sources = {
-        apiKey: from('GPCN_API_KEY', stored.apiKey, 'unset'),
-        tenantId: from('GPCN_TENANT_ID', stored.tenantId, 'unset'),
-        baseUrl: from('GPCN_BASE_URL', stored.baseUrl, 'default'),
+        apiKey: from('GPCN_API_KEY', stored.apiKey !== undefined, 'unset'),
+        tenantId: from('GPCN_TENANT_ID', stored.tenantId !== undefined, 'unset'),
+        baseUrl: from('GPCN_BASE_URL', stored.baseUrl !== undefined, 'default'),
       };
       // Nothing is said for a value that came from the profile, which is the
       // ordinary case, and nothing for one that is absent: the row already

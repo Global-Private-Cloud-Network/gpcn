@@ -630,6 +630,15 @@ describe('auth show reports what is in effect', () => {
     expect(logged.join('\n')).not.toContain('gpcn_stored000000');
   });
 
+  it('shows only the last four characters of the key', async () => {
+    profiles = { default: { apiKey: 'gpcn_stored000000abcd' } };
+
+    await run(['show', '--output', 'json']);
+
+    const doc = JSON.parse(logged.join('\n'));
+    expect(doc.apiKey).toBe('…abcd');
+  });
+
   it('reports a profile with no key as unset, which the conformance harness refuses on', async () => {
     expect(process.env.GPCN_API_KEY).toBeUndefined();
     profiles = { default: {} };
