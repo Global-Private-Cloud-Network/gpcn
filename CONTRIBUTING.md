@@ -118,6 +118,10 @@ Resource filters are nested: `filter[datacenterId]`, not `datacenterId`. The API
 
 Do not offer a flag the API cannot honor. `gpu list` has no data center or status filter because that endpoint takes flat parameters only, and inventing one would silently lie. Check what each endpoint takes before assuming either way: `vm list` does take `--status`, because its endpoint has the filter.
 
+## Releasing
+
+Maintainers release by pushing a tag named for the version in `package.json`, for example `v1.6.1`, on a commit of `main` whose changelog heading carries that version and its date. The Release workflow checks that the tag and the version agree, runs `npm run verify`, waits for a maintainer to approve the `release` environment, and publishes to npm through trusted publishing, with a provenance statement and no stored token.
+
 ## License
 
 By contributing you agree that your contributions are licensed under the [Mozilla Public License 2.0](LICENSE), the license of this repository.
