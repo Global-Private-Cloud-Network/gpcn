@@ -2,6 +2,11 @@
 
 Notable changes to the GPCN CLI, listed under the version `gpcn --version` prints.
 
+## 1.6.1 — 2026-12-04
+
+- Releases are published from CI, and each version on npm carries a provenance statement linking it to the commit and the run that built it.
+- Development dependencies updated.
+
 ## 1.6.0 — 2026-12-03
 
 The first public release.

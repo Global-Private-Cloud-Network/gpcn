@@ -1,6 +1,6 @@
 {
   "name": "@gpcn/cli",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Command-line interface for the GPCN platform",
   "license": "MPL-2.0",
   "author": "GPCN Inc.",
