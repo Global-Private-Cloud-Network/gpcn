@@ -830,3 +830,21 @@ describe('download transport', () => {
     expect(existsSync(dest)).toBe(false);
   });
 });
+
+describe('audit-log events --all', () => {
+  it('says only your own events are shown, as a single page does', async () => {
+    vi.mocked(client.get).mockResolvedValue({
+      success: true,
+      data: [{ id: 'event-1', occurredAt: '2026-12-01T00:00:00Z', event: { category: 'auth', action: 'login' } }],
+      meta: { total: 1, hasNextPage: false, auditScope: { tier: 'self' } },
+    });
+    const warned: string[] = [];
+    vi.spyOn(console, 'warn').mockImplementation((...a: unknown[]) => {
+      warned.push(a.map(String).join(' '));
+    });
+
+    await runCommand(['events', '--all']);
+
+    expect(warned.join('\n')).toContain('Showing only your own events');
+  });
+});

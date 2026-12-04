@@ -20,6 +20,9 @@ const MAX_PAGE_SIZE = 100;
  */
 const MAX_PAGES = 200;
 
+/** The meta keys that describe one page; every other key describes the list. */
+const PAGE_KEYS = new Set(['total', 'page', 'pageSize', 'totalPages', 'hasNextPage', 'hasPreviousPage']);
+
 /**
  * Reads every page of a list endpoint.
  *
@@ -35,6 +38,7 @@ export async function getAll<T>(
 ): Promise<ApiResponse<T[]>> {
   const items: T[] = [];
   let meta: Partial<PaginationMeta> | undefined;
+  let listMeta: Record<string, unknown> = {};
   let seenFirstId: string | undefined;
 
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -49,7 +53,12 @@ export async function getAll<T>(
       printWarn(`${path} ignored pagination; showing the first page only.`);
       break;
     }
-    if (page === 1) seenFirstId = firstId;
+    if (page === 1) {
+      seenFirstId = firstId;
+      // Keys such as audit events' visibility scope describe the whole list,
+      // and a caller reads them as it would from a single page.
+      listMeta = Object.fromEntries(Object.entries(res.meta ?? {}).filter(([key]) => !PAGE_KEYS.has(key)));
+    }
 
     items.push(...batch);
 
@@ -76,7 +85,7 @@ export async function getAll<T>(
     data: items,
     // Report what was actually gathered rather than echoing the last page's
     // meta, which describes one page of a walk the caller does not see.
-    meta: { total: meta?.total ?? items.length, page: 1, pageSize: items.length, totalPages: 1 },
+    meta: { ...listMeta, total: meta?.total ?? items.length, page: 1, pageSize: items.length, totalPages: 1 },
   };
 }
 

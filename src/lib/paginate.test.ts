@@ -32,6 +32,15 @@ describe('getAll', () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the list-wide meta of the first page, such as a visibility scope', async () => {
+    const auditScope = { tier: 'self' };
+    get
+      .mockResolvedValueOnce({ success: true, data: rows(100), meta: { total: 150, hasNextPage: true, auditScope } })
+      .mockResolvedValueOnce({ success: true, data: rows(50, 100), meta: { total: 150, hasNextPage: false } });
+    const res = await getAll('audit-logs/events');
+    expect(res.meta).toEqual({ auditScope, total: 150, page: 1, pageSize: 150, totalPages: 1 });
+  });
+
   it('warns when a full page arrives with no pagination signals', async () => {
     // An endpoint that reports neither hasNextPage nor totalPages gives no way
     // to know whether the full page is everything. Stopping is right; stopping
