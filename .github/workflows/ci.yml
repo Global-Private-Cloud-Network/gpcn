@@ -1,0 +1,62 @@
+# Copyright (c) GPCN Inc.
+# SPDX-License-Identifier: MPL-2.0
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  # A draft runs nothing on open or push; marking it ready runs the full
+  # suite, and every push after that runs as before. GitHub does not merge a
+  # draft, so skipping the job on one gives nothing up.
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # Skipped on a draft PR (see `on.pull_request`); a push to main is not a
+    # pull_request event and always runs.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # Pinned to the patch so a runner image change cannot move it to
+          # another release; keep in step with `engines.node`.
+          node-version: 24.22.1
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Smoke test the built binary
+        run: node dist/index.js --version
+
+      # The drift guards in src/api/contract.ts check against schema.d.ts,
+      # which is generated from the committed spec, so the committed
+      # schema.d.ts must be what the committed spec generates.
+      - name: Generated types match the committed spec
+        run: |
+          npm run types:generate
+          git diff --exit-code src/api/schema.d.ts

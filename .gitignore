@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Keys written by `ssh-key create --generate`
+*.pem
+*.key
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# The API spec IS committed: it is the public API document. `npm run
+# spec:refresh` (production by default) refuses one that carries an internal
+# section, or one from another environment that still names its host.
+# Regenerate the types with `npm run types:generate`.
+
+# Conformance run logs are per-run artifacts, not source.
+conformance-*.json
