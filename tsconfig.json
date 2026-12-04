@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    // Nothing consumes the declarations: the package ships only the JavaScript
+    // in dist.
+    "declaration": false,
+    // Comments explain why the code is shaped as it is and belong in source.
+    // They do not belong in the package a customer installs, where they would
+    // amount to running commentary on the API this talks to.
+    "removeComments": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "src/testSupport/**"]
+}

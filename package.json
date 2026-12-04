@@ -1,0 +1,82 @@
+{
+  "name": "@gpcn/cli",
+  "version": "1.6.0",
+  "description": "Command-line interface for the GPCN platform",
+  "license": "MPL-2.0",
+  "author": "GPCN Inc.",
+  "keywords": [
+    "gpcn",
+    "cli",
+    "cloud",
+    "vpc",
+    "virtual-machines"
+  ],
+  "homepage": "https://github.com/Global-Private-Cloud-Network/gpcn#readme",
+  "bugs": {
+    "url": "https://github.com/Global-Private-Cloud-Network/gpcn/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Global-Private-Cloud-Network/gpcn.git"
+  },
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "gpcn": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepack": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && npm run build",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "type-check": "tsc --noEmit -p tsconfig.typecheck.json",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "npm run type-check && npm run lint && npm test && prettier --check .",
+    "spec:refresh": "node scripts/refresh-spec.mjs",
+    "coverage:api": "node scripts/api-coverage.mjs",
+    "conformance": "node scripts/conformance.mjs",
+    "types:generate": "openapi-typescript spec/gpcn-openapi.json -o src/api/schema.d.ts && node scripts/licenseHeader.mjs src/api/schema.d.ts"
+  },
+  "dependencies": {
+    "chalk": "^6.0.1",
+    "cli-table3": "^0.6.5",
+    "commander": "^15.1.0",
+    "js-yaml": "^5.5.0",
+    "ora": "^10.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.7",
+    "globals": "^17.14.0",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  },
+  "engines": {
+    "node": ">=24.22.1"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ]
+}

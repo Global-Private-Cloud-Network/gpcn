@@ -1,0 +1,14 @@
+// Copyright (c) GPCN Inc.
+// SPDX-License-Identifier: MPL-2.0
+
+// The type-check covers everything under src, the tests and the test support
+// included, which the build leaves out. It emits nothing.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

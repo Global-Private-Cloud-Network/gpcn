@@ -1,0 +1,36 @@
+# Copyright (c) GPCN Inc.
+# SPDX-License-Identifier: MPL-2.0
+
+name: Feature request
+description: A command, flag or behavior the CLI should have.
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The outcome you want, not the implementation.
+      placeholder: 'I want to do X from the command line so that Y.'
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today instead?
+      description: Console steps, API calls, a workaround, or nothing.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed command
+      description: If you have a shape in mind, sketch the command and its flags.
+      render: shell
+  - type: dropdown
+    id: api
+    attributes:
+      label: Does the GPCN API already support this?
+      options:
+        - 'Yes, the API can do it'
+        - 'No, the API would need to change too'
+        - 'Not sure'
+    validations:
+      required: true

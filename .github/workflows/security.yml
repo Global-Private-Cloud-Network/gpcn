@@ -1,0 +1,65 @@
+# Copyright (c) GPCN Inc.
+# SPDX-License-Identifier: MPL-2.0
+
+# Security scanning workflow
+name: Security
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    # A draft runs nothing; marking it ready runs every job.
+    types: [opened, reopened, synchronize, ready_for_review]
+  schedule:
+    # Run weekly on Monday at 00:00 UTC
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # CodeQL analysis
+  codeql:
+    name: CodeQL Analysis
+    # The job runs only in a public repository. Every trigger, the schedule
+    # included, carries the repository in its payload.
+    if: >-
+      github.event.repository.private != true &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      # CodeQL reads its own workflow run.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: '/language:javascript-typescript'
+
+  # Known vulnerabilities in the runtime dependencies
+  npm-audit:
+    name: npm audit
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - run: npm ci
+      - name: Run npm audit
+        run: npm audit --omit=dev --audit-level=high

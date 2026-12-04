@@ -1,0 +1,36 @@
+# Copyright (c) GPCN Inc.
+# SPDX-License-Identifier: MPL-2.0
+
+# Dependabot configuration
+# https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
+version: 2
+updates:
+  # npm packages
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    groups:
+      all-dependencies:
+        patterns:
+          - '*'
+    ignore:
+      # TypeScript 6.1.0 and later are ignored: the typescript-eslint peer range
+      # in package-lock.json stops below 6.1.0, so such an update cannot install.
+      - dependency-name: 'typescript'
+        versions: ['>=6.1.0']
+    open-pull-requests-limit: 10
+
+  # GitHub Actions
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    groups:
+      actions:
+        patterns:
+          - '*'
+    open-pull-requests-limit: 5

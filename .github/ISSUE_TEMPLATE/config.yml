@@ -1,0 +1,11 @@
+# Copyright (c) GPCN Inc.
+# SPDX-License-Identifier: MPL-2.0
+
+blank_issues_enabled: false
+contact_links:
+  - name: GPCN Hub
+    url: https://hub.gpcn.com
+    about: Platform guides for the Cloud Console, the API and end-to-end how-tos.
+  - name: Security problem
+    url: https://github.com/Global-Private-Cloud-Network/gpcn/blob/main/SECURITY.md
+    about: Please report security problems privately, not as an issue.
