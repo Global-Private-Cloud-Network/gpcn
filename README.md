@@ -5,6 +5,7 @@
 Provision, inspect and manage GPCN™ resources from the command line.
 
 - **Command reference:** this README, under [Commands](#commands).
+- **CLI guides:** the [CLI documentation](https://hub.gpcn.com/developer-resources/cli/) on the GPCN™ Hub.
 - **Platform guides:** the Cloud Console, the API and end-to-end how-tos on the [GPCN™ Hub](https://hub.gpcn.com).
 - **Changes:** [CHANGELOG.md](CHANGELOG.md), with what changed in each version.
 
