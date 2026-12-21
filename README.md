@@ -696,11 +696,13 @@ gpcn custom-image list [--type template|iso] [--datacenter CHI-1] [--active|--in
 gpcn custom-image get <image>
 gpcn custom-image upload <file> [--name ...] [--description ...] [--type template|iso] \
                                 [--os-family linux|windows|other] [--firmware bios|uefi] \
+                                [--disk-controller virtio|sata] [--network-adapter virtio|e1000] \
                                 [--hotplug yes|no] [--concurrency 4] \
                                 [--deploy CHI-1,DES-1] [--wait] [--keep-failed]
 gpcn custom-image update <image...> [--name ...] [--description ...] [--active|--inactive] \
                                     [--username ...] [--uefi|--bios] [--hotplug yes|no] \
-                                    [--config cloud-init|none]
+                                    [--disk-controller virtio|sata] \
+                                    [--network-adapter virtio|e1000] [--config cloud-init|none]
 gpcn custom-image delete <image...> [--yes] [--wait]
 gpcn custom-image deploy <image> --datacenter CHI-1[,DES-1] [--wait]
 gpcn custom-image deployments <image>
@@ -717,12 +719,15 @@ deployment, and when the deployment did not fail.
 `upload` sends the file to a storage host rather than to the API, and then finalizes. The API checks
 the assembled file's magic bytes at that last step, so a mislabeled file fails at the _end_ of the
 upload, not the start. A failed upload removes its own pending image unless you pass
-`--keep-failed`.
+`--keep-failed`. A QCOW2 file named `.img` or `.raw` is recognized by its content and sent as QCOW2.
 
-Two defaults are set by the CLI, and both can be overridden:
+These defaults are set by the CLI, and each can be overridden:
 
 - **`--firmware bios`.** BIOS images are the more common case, so the CLI states the firmware on
   every upload instead of letting a default apply. Pass `--firmware uefi` for UEFI with secure boot.
+- **`--disk-controller virtio` and `--network-adapter virtio`.** They need the VirtIO drivers in the
+  image, which Windows does not include. For an image without them, pass `--disk-controller sata` and
+  `--network-adapter e1000`. `update` changes either one later, for the VMs created after it.
 - **`--hotplug yes`.** Network hotplug is enabled once the image is staged. Enabling it needs
   `custom-image:manage`. A key without that permission still uploads the image and gets a warning
   that the setting was not applied.

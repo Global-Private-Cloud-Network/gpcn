@@ -5,7 +5,7 @@
 // upload, finalize it, and optionally deploy it once staged.
 
 import { Command } from 'commander';
-import { statSync } from 'fs';
+import { closeSync, openSync, readSync, statSync } from 'fs';
 import path from 'path';
 import ora from 'ora';
 import chalk from 'chalk';
@@ -19,6 +19,7 @@ import { CliError, fail } from '../lib/exit.js';
 import { parseTimeoutSeconds, positiveInt, outputOption, collectList } from '../lib/options.js';
 import type { CustomImageDetail, UploadCompleted, UploadPartUrls, UploadSession } from '../api/contract.js';
 import { deployImage } from './customimagedeploy.js';
+import { hardwareFields } from './customimagehardware.js';
 
 /**
  * Extension → storage format, mirroring the API's own inference.
@@ -33,6 +34,27 @@ const FORMAT_BY_EXTENSION = new Map<string, 'qcow2' | 'raw' | 'iso'>([
   ['.img', 'raw'],
   ['.iso', 'iso'],
 ]);
+
+/** The four bytes every QCOW2 file opens with: "QFI" and 0xFB. */
+const QCOW2_MAGIC = Buffer.from([0x51, 0x46, 0x49, 0xfb]);
+
+/**
+ * Whether the file is QCOW2 by its content, whatever it is called.
+ *
+ * Linux cloud images are often QCOW2 files named `.img`, and the API reads
+ * that extension as raw and refuses the file once all of it has arrived. Raw
+ * has no signature of its own, so this is the one format worth recognizing.
+ */
+function isQcow2(filePath: string): boolean {
+  const head = Buffer.alloc(QCOW2_MAGIC.length);
+  const fd = openSync(filePath, 'r');
+  try {
+    readSync(fd, head, 0, head.length, 0);
+  } finally {
+    closeSync(fd);
+  }
+  return head.equals(QCOW2_MAGIC);
+}
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
@@ -89,6 +111,8 @@ export function registerCustomImageUpload(group: Command): void {
     .option('--type <type>', 'Image type: template, iso (default: inferred from the extension)')
     .option('--os-family <family>', 'OS family: linux, windows, other', 'linux')
     .option('--firmware <mode>', 'Boot firmware: bios or uefi', 'bios')
+    .option('--disk-controller <type>', 'Root disk controller of VMs from this image: virtio or sata', 'virtio')
+    .option('--network-adapter <type>', 'Network card of VMs from this image: virtio or e1000', 'virtio')
     .option('--hotplug <yes|no>', 'Whether VMs from this image support network hotplug', 'yes')
     .option('--concurrency <n>', 'Parts uploaded in parallel', positiveInt('concurrency'), DEFAULT_CONCURRENCY)
     .option('--deploy <dc>', 'Deploy to a data center once staged (repeatable, or comma-separated)', collectList, [])
@@ -125,11 +149,12 @@ export function registerCustomImageUpload(group: Command): void {
 
         const filename = path.basename(filePath);
         const extension = path.extname(filename).toLowerCase();
-        const format = FORMAT_BY_EXTENSION.get(extension);
-        if (!format) {
+        const namedFormat = FORMAT_BY_EXTENSION.get(extension);
+        if (!namedFormat) {
           printError(`Unrecognized extension '${extension || filename}'. Allowed: .qcow2, .raw, .img, .iso`);
           fail();
         }
+        const format = namedFormat === 'raw' && isQcow2(filePath) ? 'qcow2' : namedFormat;
 
         // Inferred so `--type` is only needed to correct the inference, and
         // checked here because the API rejects the mismatch anyway — better to
@@ -168,13 +193,17 @@ export function registerCustomImageUpload(group: Command): void {
           fail();
         }
 
+        const hardware = hardwareFields(opts);
+
         const initBody: Record<string, unknown> = {
           name,
           imageType,
           osFamily,
           filename,
+          format,
           contentLength: stat.size,
           uefi: opts.firmware === 'uefi',
+          ...hardware,
         };
         if (opts.description) initBody.description = opts.description;
 

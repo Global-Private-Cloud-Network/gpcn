@@ -20,6 +20,7 @@ import type {
   CustomImageDetail,
   CustomImageListItem,
 } from '../api/contract.js';
+import { hardwareFields } from './customimagehardware.js';
 import { registerCustomImageUpload } from './customimageupload.js';
 import { deploymentRows, registerCustomImageDeploy } from './customimagedeploy.js';
 
@@ -115,6 +116,10 @@ export function registerCustomImage(program: Command): void {
           'Held by': heldByText(d.heldBy),
           Active: yesNo(d.active),
           Firmware: isFalse(d.uefi) ? 'BIOS (legacy)' : 'UEFI (secure boot)',
+          // Null on an image that predates the settings: its VMs get what the
+          // data center gives by default.
+          'Disk controller': d.diskController ?? 'data center default',
+          'Network adapter': d.networkAdapter ?? 'data center default',
           'Network hotplug': yesNo(d.networkHotplug),
           Username: d.username ?? '—',
           Owner: isFalse(d.isOwner) ? 'shared with you' : 'you',
@@ -153,6 +158,8 @@ export function registerCustomImage(program: Command): void {
     .option('--username <name>', 'Default login username for cloud-init provisioning')
     .option('--uefi', 'Boot as UEFI with secure boot')
     .option('--bios', 'Boot as legacy BIOS')
+    .option('--disk-controller <type>', 'Root disk controller of new VMs from this image: virtio or sata')
+    .option('--network-adapter <type>', 'Network card of new VMs from this image: virtio or e1000')
     .option('--hotplug <yes|no>', 'Whether VMs from this image support network hotplug')
     .option('--config <type>', 'Provisioning config: cloud-init, none')
     .action(async (imageArgs: string[], opts) => {
@@ -183,7 +190,7 @@ export function registerCustomImage(program: Command): void {
           bulkSafe.networkHotplug = opts.hotplug === 'yes';
         }
 
-        const perImage: Record<string, unknown> = { ...bulkSafe };
+        const perImage: Record<string, unknown> = { ...bulkSafe, ...hardwareFields(opts) };
         if (opts.name) perImage.name = opts.name;
         if (opts.description) perImage.description = opts.description;
         if (opts.username) perImage.username = opts.username;

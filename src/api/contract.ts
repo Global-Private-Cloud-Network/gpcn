@@ -143,7 +143,16 @@ export type CustomImageDetail = Ok<paths['/resource/custom-images/{id}']['get']>
 export type CustomImageDeployment = components['schemas']['CustomImageDeployment'];
 export type _CustomImageDetailFields = Requires<
   CustomImageDetail,
-  'osFamily' | 'uefi' | 'networkHotplug' | 'username' | 'deployable' | 'deployments' | 'failureReason' | 'heldBy'
+  | 'osFamily'
+  | 'uefi'
+  | 'diskController'
+  | 'networkAdapter'
+  | 'networkHotplug'
+  | 'username'
+  | 'deployable'
+  | 'deployments'
+  | 'failureReason'
+  | 'heldBy'
 >;
 
 /** The upload session the multipart transfer is driven from. */
@@ -777,7 +786,15 @@ export type _VolumeBulkDetachBody = Requires<BodyOf<paths['/resource/volumes/bul
 
 export type _CustomImageUpdateBody = Requires<
   BodyOf<paths['/resource/custom-images/{id}']['put']>,
-  'name' | 'description' | 'username' | 'uefi' | 'active' | 'config' | 'networkHotplug'
+  | 'name'
+  | 'description'
+  | 'username'
+  | 'uefi'
+  | 'active'
+  | 'config'
+  | 'networkHotplug'
+  | 'diskController'
+  | 'networkAdapter'
 >;
 type CustomImageUpdateConfig = NonNullable<BodyOf<paths['/resource/custom-images/{id}']['put']>['config']>;
 export type _CustomImageUpdateConfigFields = Requires<CustomImageUpdateConfig, 'type'>;
@@ -796,7 +813,16 @@ export type _CustomImageDeployBody = Requires<
 >;
 export type _CustomImageCreateBody = Requires<
   BodyOf<paths['/resource/custom-images']['post']>,
-  'name' | 'imageType' | 'osFamily' | 'filename' | 'contentLength' | 'uefi' | 'description'
+  | 'name'
+  | 'imageType'
+  | 'osFamily'
+  | 'filename'
+  | 'format'
+  | 'contentLength'
+  | 'uefi'
+  | 'description'
+  | 'diskController'
+  | 'networkAdapter'
 >;
 export type _CustomImageRefreshPartUrlsBody = Requires<
   BodyOf<paths['/resource/custom-images/{id}/refresh-part-urls']['post']>,
