@@ -66,7 +66,9 @@ export function registerCustomImage(program: Command): void {
             sort: opts.sort,
             page: opts.page,
             limit: opts.limit,
-            filter: { datacenterId, imageType: opts.type, active },
+            datacenterId,
+            imageType: opts.type,
+            active,
           },
           opts.all === true,
         );

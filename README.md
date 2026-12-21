@@ -805,10 +805,6 @@ gpcn audit-log export list
 gpcn audit-log export get <export-id> [--out ./dir] [--show-urls]
 ```
 
-**These filters are flat, not nested.** `category=rbac`, not `filter[category]=rbac`, which is the
-opposite of the resource endpoints. The CLI sends the right form for each, and this matters only if
-you are calling the API directly.
-
 `--search` requires `--after`, and the window may not exceed 92 days. Sorting by `outcome` or actor
 email also needs `--after`.
 

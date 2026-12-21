@@ -43,8 +43,7 @@ export function registerVpcSubnets(vpc: Command): void {
         const res = await getPageOrAll<Subnet>(
           `resource/vpcs/${vpcId}/subnets`,
           {
-            // Flat keys, not filter[...]: these listings validate their query
-            // strictly and name the filters at the top level.
+            // These listings refuse any query key they do not know.
             state: opts.state,
             search: opts.search,
             sort: opts.sort,

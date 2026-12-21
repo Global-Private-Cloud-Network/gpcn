@@ -151,8 +151,6 @@ export function registerUser(program: Command): void {
         const resourceGroupId =
           typeof opts.resourceGroup === 'string' ? await resolveResourceGroupId(opts.resourceGroup) : undefined;
 
-        // Flat query keys again — this endpoint takes neither the nested
-        // `filter[...]` of the resource endpoints nor a single filter object.
         const params: ListParams = {
           search: opts.search,
           sort: opts.sort,

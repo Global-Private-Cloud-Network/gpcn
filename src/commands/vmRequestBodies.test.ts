@@ -964,19 +964,15 @@ describe('vm list --status', () => {
     getCalls.length = 0;
     await run(['vm', 'list', '--status', 'Running,Stopped']);
     const call = getCalls.find(([p]) => p === 'resource/virtual-machines');
-    const params = call?.[1] as { filter?: Record<string, unknown>; status?: unknown } | undefined;
-    expect(params?.filter).toMatchObject({ status: 'Running,Stopped' });
-    // Nested under `filter`, like every other filter on this endpoint, rather
-    // than as a flat key the API would ignore.
-    expect(params?.status).toBeUndefined();
+    expect(call?.[1]).toMatchObject({ status: 'Running,Stopped' });
   });
 
   it('sends no status key when the flag is absent', async () => {
     getCalls.length = 0;
     await run(['vm', 'list']);
     const call = getCalls.find(([p]) => p === 'resource/virtual-machines');
-    const params = call?.[1] as { filter?: Record<string, unknown> } | undefined;
-    expect(params?.filter?.status).toBeUndefined();
+    const params = call?.[1] as { status?: unknown } | undefined;
+    expect(params?.status).toBeUndefined();
   });
 });
 

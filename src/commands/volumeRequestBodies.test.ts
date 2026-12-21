@@ -235,8 +235,8 @@ describe('volume retry', () => {
 describe('--vm takes a name', () => {
   it('volume list filters on the UUID of the VM it names', async () => {
     await run(['volume', 'list', '--vm', 'app-01']);
-    const [, params] = getCalls.find(([path]) => path === 'resource/volumes') as [string, { filter?: unknown }];
-    expect(params.filter).toMatchObject({ virtualMachineId: VM_ID });
+    const [, params] = getCalls.find(([path]) => path === 'resource/volumes')!;
+    expect(params).toMatchObject({ virtualMachineId: VM_ID });
   });
 
   it('inventory vm-sizes asks for the upgrades of the UUID of the VM it names', async () => {

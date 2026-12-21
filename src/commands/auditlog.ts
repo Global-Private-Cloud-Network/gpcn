@@ -78,10 +78,6 @@ export function registerAuditLog(program: Command): void {
       try {
         const actorUserId = opts.actor ? await resolveUserId(opts.actor) : undefined;
 
-        // Flat query keys, not the nested `filter[...]` the resource endpoints
-        // take. This endpoint validates its query, so a nested filter is a 400
-        // rather than a silently unfiltered list — the opposite failure, and
-        // the louder one.
         const params: ListParams = {
           category: opts.category,
           action: opts.action,

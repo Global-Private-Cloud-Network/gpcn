@@ -53,9 +53,7 @@ export function registerJob(program: Command): void {
           printError('Pass --live or --completed-after, not both.');
           fail();
         }
-        // Flat query keys, not the nested `filter[...]` the resource lists
-        // take: this endpoint names its filters at the top level and refuses
-        // any key it does not know.
+        // This endpoint refuses any query key it does not know.
         const res = await getPageOrAll<Job>(
           'resource/jobs',
           {

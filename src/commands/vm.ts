@@ -58,16 +58,14 @@ export function registerVm(program: Command): void {
             sort: opts.sort,
             page: opts.page,
             limit: opts.limit,
-            filter: {
-              datacenterId,
-              imageName: opts.image,
-              resourceGroupId: opts.resourceGroup ? await resolveResourceGroupId(opts.resourceGroup) : undefined,
-              vpcId,
-              // The listing does take a status filter, so the flag is offered:
-              // without it, anyone wanting one has to fetch every page and
-              // filter the JSON themselves.
-              status: opts.status,
-            },
+            datacenterId,
+            imageName: opts.image,
+            resourceGroupId: opts.resourceGroup ? await resolveResourceGroupId(opts.resourceGroup) : undefined,
+            vpcId,
+            // The listing does take a status filter, so the flag is offered:
+            // without it, anyone wanting one has to fetch every page and
+            // filter the JSON themselves.
+            status: opts.status,
           },
           opts.all === true,
         );
@@ -104,7 +102,7 @@ export function registerVm(program: Command): void {
           get<Partial<VmNic>[]>(`resource/virtual-machines/${vmId}/network-interfaces`).catch(() => ({
             data: [] as Partial<VmNic>[],
           })),
-          get<Partial<VolumeListRow>[]>(`resource/volumes`, { filter: { virtualMachineId: vmId } }).catch(() => ({
+          get<Partial<VolumeListRow>[]>(`resource/volumes`, { virtualMachineId: vmId }).catch(() => ({
             data: [] as Partial<VolumeListRow>[],
           })),
         ]);

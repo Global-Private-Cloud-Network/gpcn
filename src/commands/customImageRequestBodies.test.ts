@@ -453,6 +453,14 @@ describe('custom-image delete', () => {
   });
 });
 
+describe('custom-image list', () => {
+  it('sends its filters under their own names', async () => {
+    await run(['custom-image', 'list', '--datacenter', 'CHI-1', '--type', 'iso', '--active']);
+    const call = getCalls.find(([path]) => path === 'resource/custom-images');
+    expect(call?.[1]).toMatchObject({ datacenterId: DC_ID, imageType: 'iso', active: 'true' });
+  });
+});
+
 describe('custom-image get', () => {
   it('shows the hardware settings, and says when the data center decides', async () => {
     const path = `resource/custom-images/${CUSTOM_IMAGE_ID}`;

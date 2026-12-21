@@ -50,11 +50,9 @@ export function registerVolume(program: Command): void {
             sort: opts.sort,
             page: opts.page,
             limit: opts.limit,
-            filter: {
-              datacenterId,
-              status: opts.status,
-              virtualMachineId: vmId,
-            },
+            datacenterId,
+            status: opts.status,
+            virtualMachineId: vmId,
           },
           opts.all === true,
         );

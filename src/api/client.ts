@@ -33,14 +33,8 @@ export interface ListParams {
   sort?: string;
   search?: string;
   entityId?: string;
-  /**
-   * Resource filters. The API parses these as a nested object, so they go on
-   * the wire as `filter[datacenterId]=...`. Sending them flat is not an error —
-   * unrecognized query keys are stripped — so a flat filter silently returns
-   * unfiltered results.
-   */
-  filter?: Record<string, ParamValue>;
-  [key: string]: ParamValue | Record<string, ParamValue> | undefined;
+  /** A list's own filters, each under its own name: `datacenterId=...`. */
+  [key: string]: ParamValue;
 }
 
 export class ApiError extends Error {
@@ -175,14 +169,7 @@ function appendParam(search: URLSearchParams, key: string, value: ParamValue): v
 export function buildSearchParams(params: ListParams): URLSearchParams {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value === undefined) continue;
-    if (key === 'filter') {
-      for (const [filterKey, filterValue] of Object.entries(value as Record<string, ParamValue>)) {
-        appendParam(search, `filter[${filterKey}]`, filterValue);
-      }
-      continue;
-    }
-    appendParam(search, key, value as ParamValue);
+    appendParam(search, key, value);
   }
   return search;
 }
