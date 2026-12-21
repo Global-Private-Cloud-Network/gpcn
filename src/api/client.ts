@@ -33,7 +33,13 @@ export interface ListParams {
   sort?: string;
   search?: string;
   entityId?: string;
-  /** A list's own filters, each under its own name: `datacenterId=...`. */
+  /**
+   * A list's own filters, each under its own name: `datacenterId=...`. Most
+   * lists, the resource, user and audit log lists among them, drop a query key
+   * they do not know and answer 200 with every row, so a misspelled or renamed
+   * filter is not an error: it returns unfiltered results. Copy the names from
+   * the spec.
+   */
   [key: string]: ParamValue;
 }
 
