@@ -2,6 +2,13 @@
 
 Notable changes to the GPCN CLI, listed under the version `gpcn --version` prints.
 
+## 1.7.0 — 2026-12-21
+
+- `gpcn custom-image upload` recognizes a QCOW2 file named `.img` or `.raw` by its content and sends it as QCOW2. The API used to refuse it at the end of the upload.
+- `gpcn custom-image upload` and `gpcn custom-image update` take `--disk-controller virtio|sata` and `--network-adapter virtio|e1000`, for images without VirtIO drivers, and `gpcn custom-image get` shows both.
+- `gpcn user list --invite-status` lists `no_access` in its help: users who have activated but cannot sign in now. The API no longer counts them as `activated`.
+- List filters go to the API under their plain names, such as `status=`, in place of `filter[status]=`. What each command returns is unchanged.
+
 ## 1.6.1 — 2026-12-04
 
 - Releases are published from CI, and each version on npm carries a provenance statement linking it to the commit and the run that built it.

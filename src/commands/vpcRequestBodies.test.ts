@@ -137,9 +137,7 @@ describe('vpc nsg list', () => {
 });
 
 describe('vpc list --status', () => {
-  it('sends the status as a flat key, which is what this listing takes', async () => {
-    // Unlike the resource endpoints, this one does not take filter[...], so
-    // the status goes as a flat key.
+  it('sends the status under its own name', async () => {
     getCalls.length = 0;
     await run(['vpc', 'list', '--status', 'active']);
     const params = queryFor('resource/vpcs');

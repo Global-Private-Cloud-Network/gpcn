@@ -244,7 +244,9 @@ export async function listRescueIsos(datacenterId: string): Promise<Partial<Cust
   let res;
   try {
     res = await get<Partial<CustomImageListItem>[]>('resource/custom-images', {
-      filter: { datacenterId, imageType: 'iso', active: 'true' },
+      datacenterId,
+      imageType: 'iso',
+      active: 'true',
       limit: 100,
     });
   } catch (err) {

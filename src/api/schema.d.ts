@@ -341,9 +341,9 @@ export interface paths {
          *
          *     > **Note:** Members are returned with pagination. Use the `page` and `limit` parameters to navigate through large groups.
          *
-         *     > **Note:** For the Default group (`isDefault: true`), every live user of the tenant is a member implicitly, and `members` lists every live user of the tenant.
+         *     Members are ordered by last name, then first name, then email, then user id, all ascending.
          *
-         *     Sortable member fields: `firstName`, `lastName`, `email`, `createdAt` (default `createdAt:desc`).
+         *     > **Note:** For the Default group (`isDefault: true`), every live user of the tenant is a member implicitly, and `members` lists every live user of the tenant.
          */
         get: operations["getResourceGroupById"];
         /**
@@ -916,7 +916,7 @@ export interface paths {
         put?: never;
         /**
          * Attach a held public IP to a VPC network interface (async)
-         * @description Returns 202 with the job and the address. The job holds the address; a job holding the interface's virtual machine does not refuse the attach — the attach queues behind it and takes the machine once it is free. The interface must be a VPC interface of the SAME VPC as the address — an address is allocated on its own VPC's anchor and has no path to an interface under another. MOVING a live address is not offered as a single operation: detach it, then attach it to the new interface. The two providers disagree about whether a live move is one call or two, and only the caller can judge the connectivity gap between them.
+         * @description Returns 202 with the job and the address. The job holds the address; a job holding the interface's virtual machine does not refuse the attach — the attach queues behind it and takes the machine once it is free. The public IP answers on ONE of the interface's private addresses: the one `privateIpId` names, else its primary. A private address carries one public IP at a time; an interface, and a machine, may carry one per private address. The interface must be a VPC interface of the SAME VPC as the address — an address is allocated on its own VPC's anchor and has no path to an interface under another. MOVING a live address is not offered as a single operation: detach it, then attach it to the new interface. The two providers disagree about whether a live move is one call or two, and only the caller can judge the connectivity gap between them.
          */
         post: operations["attachVpcPublicIp"];
         delete?: never;
@@ -1297,6 +1297,10 @@ export interface paths {
          *     tenant sees every machine. `meta.scope` names the groups the list was limited to.
          *     `filter[resourceGroupId]` narrows within those groups; naming a group you are not a
          *     member of returns no rows, not an error.
+         *
+         *     `sort` takes `name`, `createdAt`, `updatedAt`, `configuration` (by vCPU count), `region`,
+         *     `datacenter`, `status` and `resourceGroup` (by the group's name). A field outside that
+         *     list is ignored and the list is ordered `createdAt:desc`.
          */
         get: operations["listVirtualMachines"];
         put?: never;
@@ -1522,6 +1526,72 @@ export interface paths {
          *     Track the returned job with `GET /resource/jobs/{id}` or the batch read `POST /resource/jobs`.
          */
         delete: operations["removeVirtualMachineNetworkInterface"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resource/virtual-machines/{id}/network-interfaces/{networkInterfaceId}/private-ips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a Private IP to a Network Interface
+         * @description Adds a secondary private address to a VPC interface of the virtual machine, as a job on the machine.
+         *     Name the address in `ipAddress`, or send no body and the platform assigns a free one in the
+         *     interface's subnet. The address is configured at the provider only: the guest must configure it
+         *     itself. An interface holds at most ten secondaries.
+         *
+         *     The new address reads `adding` in the interface's `privateIps` from the 202, and `ready` once the job
+         *     completes. If the provider refuses an address the platform chose, another is chosen, five at most;
+         *     if it refuses the address you named, the job fails with `The provider could not assign that address —
+         *     it may be in use by the network itself. Choose another, or let one be assigned`. A failed or
+         *     cancelled add removes the address; when that removal does not complete the address stays, `failed`,
+         *     and counts toward the ten until it is removed.
+         *
+         *     Needs `vm:update` on the machine and `vpc-subnet:update` on the interface's VPC.
+         *
+         *     **Job Polling:**
+         *     Track the returned job with `GET /resource/jobs/{id}` or the batch read `POST /resource/jobs`.
+         */
+        post: operations["addVirtualMachinePrivateIp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resource/virtual-machines/{id}/network-interfaces/{networkInterfaceId}/private-ips/{privateIpId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a Private IP from a Network Interface
+         * @description Removes a secondary private address from a VPC interface of the virtual machine, as a job on the
+         *     machine. The address reads `removing` from the 202 and is gone once the job completes; a remove that
+         *     does not complete leaves it `failed`, and removing it again is safe. An address the provider no longer
+         *     holds is removed all the same.
+         *
+         *     An address carrying a public IP is refused until the public IP is detached. A `failed` address is
+         *     removable while the interface is changing; any other is not.
+         *
+         *     Needs `vm:update` on the machine and `vpc-subnet:update` on the interface's VPC.
+         *
+         *     **Job Polling:**
+         *     Track the returned job with `GET /resource/jobs/{id}` or the batch read `POST /resource/jobs`.
+         */
+        delete: operations["removeVirtualMachinePrivateIp"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2167,7 +2237,7 @@ export interface paths {
         post?: never;
         /**
          * Delete SSH key
-         * @description Delete an SSH key. VMs currently using this key will retain the association until reassigned.
+         * @description Delete an SSH key. A machine the key was installed on keeps it: the delete changes no machine.
          */
         delete: operations["deleteSshKey"];
         options?: never;
@@ -2342,7 +2412,7 @@ export interface paths {
         get: operations["getCustomImageById"];
         /**
          * Update custom image
-         * @description Update metadata for a custom image. All fields are optional. `active`, `config`, `username`, `uefi` and `networkHotplug` need `custom-image:manage` in the image's tenant. `firstBootScript` and `userData`, and a `config` change that would clear a saved text, need `custom-image:manage` tenant-wide in the image's tenant (an assignment scoped to a resource group does not count). A caller who holds it tenant-wide there gets the image's saved `firstBootScript` and `userData` back on the response; any other caller gets the image without those two keys. Whoever creates a VM from the image can read the text inside the VM.
+         * @description Update metadata for a custom image. All fields are optional. `active`, `config`, `username`, `uefi`, `networkHotplug`, `diskController` and `networkAdapter` need `custom-image:manage` in the image's tenant. `firstBootScript` and `userData`, and a `config` change that would clear a saved text, need `custom-image:manage` tenant-wide in the image's tenant (an assignment scoped to a resource group does not count). A caller who holds it tenant-wide there gets the image's saved `firstBootScript` and `userData` back on the response; any other caller gets the image without those two keys. Whoever creates a VM from the image can read the text inside the VM.
          */
         put: operations["updateCustomImage"];
         post?: never;
@@ -2552,9 +2622,18 @@ export interface paths {
         /**
          * Retry a failed deployment of a custom image
          * @description Re-queues the deploy of a deployment a failed deploy parked (`state` `failed` with a
-         *     `failureReason`): the same job runs again from its first step, adopting a template an
-         *     earlier attempt registered. The deployment reads `registering` with no `failureReason`
-         *     from the request on. Requires `custom-image:create`; only the image's owner deploys it.
+         *     `failureReason`): the same job runs again, from its first step after a deploy that failed,
+         *     adopting a template an earlier attempt registered, and from the step it had reached after a
+         *     deploy an operator force-cancelled. The deployment reads `registering` with no
+         *     `failureReason` from the request on. Requires `custom-image:create`; only the image's owner
+         *     deploys it. When the deployment still names its provider image, the retry also queues,
+         *     behind the deploy and shown on the jobs list, one firmware job at an OpenStack data center,
+         *     which sets that image's firmware type to the image's `uefi` once the deploy lands `ready`,
+         *     and one hardware job when the image holds a `diskController` or a `networkAdapter`, which
+         *     sets that image to the image's settings once the deploy lands `ready`. A deployment whose
+         *     `failureReason` is "The provider rejected the image because the file's contents do not match its format. Delete the image and upload the file again."
+         *     is not retried: the retry answers `RESOURCE_NOT_RETRYABLE` with `details.reason` `not_parked`;
+         *     delete the image and upload the file again.
          */
         post: operations["retryCustomImageDeployment"];
         delete?: never;
@@ -2684,7 +2763,7 @@ export interface paths {
          *     - Provide a roleId for scoped permissions (e.g., read-only)
          *     - A request authenticated with a role-scoped API key must supply a roleId
          *       at or below that key's role; omitting it is refused with 403
-         *       `API_KEY_ROLE_NOT_ALLOWED`, since an inheriting key would carry the
+         *       `Cannot Assign This Role To API Key`, since an inheriting key would carry the
          *       owner's full permissions.
          *
          *     **Expiration options:**
@@ -2755,9 +2834,12 @@ export interface paths {
         };
         get?: never;
         /**
-         * Update rate limit override
-         * @description Configure rate limit overrides for an API key.
-         *     Requires `api-keys:manage` in the key's tenant.
+         * Retired; an API key's rate limit is set by GPCN
+         * @deprecated
+         * @description Retired. A tenant does not set its keys' rate limits: GPCN sets them.
+         *     Every authenticated call answers 403 whatever its body, and nothing is
+         *     changed. A call with no credential answers 401, and a key over its
+         *     hourly limit 429, as on every authenticated route.
          */
         put: operations["updateApiKeyRateLimit"];
         post?: never;
@@ -3089,7 +3171,11 @@ export interface paths {
          *     a role above it (for a tenant-manager, tenant-admin; for a
          *     tenant-admin, a platform or partner role) cannot be revoked. Revoking
          *     one of the tenant's custom roles needs `role:delete` and nothing more —
-         *     not the role's permissions.
+         *     not the role's permissions. A platform role is not revoked here,
+         *     wherever it is held: an entity-wide revoke of one is refused 403
+         *     `Insufficient Permissions` (`Platform roles are changed on Staff and
+         *     roles.`), since platform roles are removed only through
+         *     `PUT /platform/staff/{userId}/roles`, which takes a reason.
          *
          *     An entity-wide revoke also retires the grants the resource-group
          *     migration derived from it: the group-scoped copies of the same role
@@ -3187,9 +3273,29 @@ export interface paths {
         post?: never;
         /**
          * Delete a user
-         * @description Delete a user from the system. Requires tenant hierarchy access.
+         * @description Delete a user from the system. Requires tenant hierarchy access. A user who holds `platform-admin` is not deleted when no other platform admin would remain (409 `LAST_PLATFORM_ADMIN`, `At least one platform admin must remain.`). Deleting yourself is refused 403 (`You do not have permission to delete yourself.`), whatever the letter case of the id.
          */
         delete: operations["deleteUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change another user's email address
+         * @description Change another user's email address. The change takes effect at once: the user is signed out, outstanding invitation and password-reset links stop working, and API keys keep working. The user's password and second factor are unchanged. An activated user is told at both addresses; a user who has not activated is sent a new invitation at the new address. A user who signs in through single sign-on cannot be changed here. If the new address is in a domain the user's own organization signs in with through single sign-on, the user's next single sign-on links their account, after which they sign in only through it and their API keys are revoked.
+         */
+        put: operations["changeUserEmail"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3266,7 +3372,8 @@ export interface paths {
         put?: never;
         /**
          * Request password reset
-         * @description Initiate password reset process by email (public endpoint)
+         * @description Initiate password reset process by email (public endpoint).
+         *     A user who has activated is sent a reset link; a user who has not activated is sent their invitation again instead, since a reset link never activates anyone. The answer is the same either way.
          */
         post: operations["requestPasswordReset"];
         delete?: never;
@@ -3286,7 +3393,10 @@ export interface paths {
         put?: never;
         /**
          * Complete password reset
-         * @description Reset password using token from email (public endpoint)
+         * @description Reset password using token from email (public endpoint).
+         *     The token must be the one issued for this user; an unknown, expired or another user's token answers 403 `Invalid or expired token. Please try resetting again.`
+         *     A live token whose user has not activated answers the same 403 and is not consumed: such a user sets a first password through the invitation.
+         *     A live token whose user's tenants are all deleted answers 403 `Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`, and is not consumed.
          */
         post: operations["resetPassword"];
         delete?: never;
@@ -3309,6 +3419,8 @@ export interface paths {
          * @description Confirm email and set password for new user invitation.
          *     First name and last name are required but may have been pre-populated at invite time.
          *     If names were provided during invite, they can be omitted here (or overridden with new values).
+         *     A user who has already activated is answered 400 `Your account has already been activated. Please log in to continue.` and the token is not consumed.
+         *     A user whose tenants are all deleted is answered 403 `Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`, and the token is not consumed.
          */
         post: operations["confirmUserEmail"];
         delete?: never;
@@ -3358,7 +3470,7 @@ export interface paths {
         put?: never;
         /**
          * Bulk delete users
-         * @description Delete multiple users by ID. Each deletion is attempted independently; partial success is possible.
+         * @description Delete multiple users by ID. Each deletion is attempted independently; partial success is possible. An item for a user who holds `platform-admin` fails, with code `LAST_PLATFORM_ADMIN` and `At least one platform admin must remain.`, when no other platform admin would remain; an item naming yourself fails with `You do not have permission to delete yourself.`, whatever the letter case of the id.
          */
         post: operations["bulkDeleteUsers"];
         delete?: never;
@@ -3398,7 +3510,7 @@ export interface paths {
         put?: never;
         /**
          * Bulk assign role to users
-         * @description Assign a single role to multiple users. Each assignment is attempted independently; partial success is possible.
+         * @description Assign a single role to multiple users. The role is granted in your active tenant; the body names no tenant. Each assignment is attempted independently; partial success is possible. A user who is not a member of your active tenant, like a user you cannot reach, is reported in their item as `User not found`.
          */
         post: operations["bulkAssignRoles"];
         delete?: never;
@@ -3677,9 +3789,13 @@ export interface paths {
          * Get 2FA Status
          * @description Get the current 2FA configuration status for the authenticated user.
          *
-         *     - **enabled**: Always `true` (2FA is required for all users)
+         *     - **enabled**: A constant `true`; it is not read from the user
          *     - **hasTOTP**: Whether user has configured an authenticator app
          *     - **hasBackupCodes**: Whether user has backup codes generated
+         *     - **hasPassword**: Whether the user holds a password
+         *     - **passwordSignInAllowed**: Whether password sign-in is open to the user
+         *
+         *     For an API key, every field describes the key's owner.
          *
          *     If `hasTOTP` is `false`, the user will use email OTP for 2FA verification.
          *     If `hasTOTP` is `true`, the user can use either TOTP or email OTP.
@@ -3707,19 +3823,104 @@ export interface paths {
          * @description Identifier-first login step — determines whether an email's domain is
          *     federated to an SSO provider.
          *
-         *     - Returns `federated: true` with a server-derived `redirectUrl` when the
-         *       domain has an active, enabled, domain-verified SSO provider.
+         *     - Returns `federated: true` with the provider's `providerId` when the
+         *       domain has an active, enabled, domain-verified SSO provider. The caller
+         *       starts the sign-in by sending that `providerId` to `POST /auth/sign-in/sso`.
          *     - Returns `federated: false` when there is no such provider, or when the
          *       provider's domain has not been verified or is disabled.
          *
          *     **Security notes:**
          *     - This endpoint answers "is the DOMAIN federated?", not "does the USER exist?".
          *       Two different emails on the same domain return identical responses.
-         *     - `redirectUrl` is server-derived from the provider record and server config.
-         *       It is never built from request input (no open redirect risk).
+         *     - `providerId` is read from the provider record, never from request input.
          *     - Rate-limited by IP to prevent domain enumeration.
          */
         post: operations["ssoLookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sign-in/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start SSO Sign-In
+         * @description Starts a sign-in through the tenant's identity provider. Better Auth's SSO plugin
+         *     serves it; call it with the `providerId` that `POST /auth/sso/lookup` answered.
+         *
+         *     The answer is JSON, never a redirect: the caller sends the browser to `url`.
+         *     For an OIDC provider the response also sets a short-lived signed state cookie
+         *     (`<prefix>.state`, five minutes) that the callback requires, so the browser
+         *     itself must make the request, with credentials (`credentials: 'include'`).
+         *     A SAML provider's response sets a `relay_state` cookie the callback does not require.
+         *
+         *     After the identity provider, the browser returns to this API's callback, which
+         *     signs it in and sends it to `callbackURL`. On a failure the callback appends
+         *     `error` (and usually `error_description`) to a URL and sends the browser there.
+         *     The list below is not closed: an OIDC identity provider's own `error` passes through
+         *     as it was sent, so a page must show a general failure for a value it does not know.
+         *
+         *     | `error` | Cause | Lands on |
+         *     | --- | --- | --- |
+         *     | `state_mismatch` | the state cookie is missing, expired (five minutes) or does not match | `errorCallbackURL` |
+         *     | `state_mismatch` | the state record is gone (already used, or past its ten minutes and removed) | Better Auth's error page, `/v1/auth/error` |
+         *     | `state_not_found` | the callback arrived without a `state` parameter | Better Auth's error page |
+         *     | `internal_server_error` | the state record or the user could not be read | Better Auth's error page |
+         *     | the identity provider's own value (for example `access_denied`) | the identity provider refused or failed the sign-in | `errorCallbackURL` |
+         *     | `invalid_request` | the callback carried no authorization code | `errorCallbackURL` |
+         *     | `invalid_state` | the provider's configuration changed between the start and the callback | `errorCallbackURL` |
+         *     | `invalid_provider` | the provider is gone, or the token exchange, the ID token, the user info or the keys failed (`error_description` says which) | `errorCallbackURL` |
+         *     | `discovery_failed` | the provider's stored endpoints are incomplete and discovery failed, or an endpoint failed the address check | `errorCallbackURL` |
+         *     | `account not linked` | an account with that email exists, and the provider's domain is not verified for it or the account's email is not verified | `errorCallbackURL` |
+         *     | `unable to link account`, `unable to update account`, `unable to create user`, `unable to create session` | the account or the session could not be written | `errorCallbackURL` |
+         *     | `SSO_PROVIDER_CHANGED` | the provider changed while the account was being linked | `errorCallbackURL` |
+         *     | `invalid_saml_response`, `unsolicited_response`, `replay_detected`, `saml_error` | SAML only: the assertion failed a check | `errorCallbackURL` |
+         *     | `account_not_linked`, `unable_to_link_account`, `unable_to_update_account`, `unable_to_create_user`, `unable_to_create_session` | SAML only: as the OIDC rows above, with underscores | `callbackURL`, not `errorCallbackURL` |
+         *     | `invalid_state` | SAML only: the relay state is expired or unreadable (`invalid_or_expired_relay_state`), or names another provider | `errorCallbackURL`; for an unreadable relay state, the API's own origin |
+         *     | `sso_provider_unavailable` | this platform's provisioning: the provider is disabled, deleted or unknown | `errorCallbackURL` |
+         *     | `sso_domain_not_verified` | this platform's provisioning: the provider's domain is not verified | `errorCallbackURL` |
+         *     | `sso_identifier_not_email` | this platform's provisioning: the identity provider sent no email address | `errorCallbackURL` |
+         *     | `sso_email_outside_domain` | this platform's provisioning: the email is outside the provider's verified domain | `errorCallbackURL` |
+         *     | `sso_signup_disabled` | this platform's provisioning: the tenant does not accept new users through SSO | `errorCallbackURL` |
+         *     | `sso_account_in_other_tenant` | this platform's provisioning: the account has a membership of another tenant, or a role bound to a tenant outside the provider tenant's lineage (neither it, nor beneath it, nor above it) | `errorCallbackURL` |
+         *     | `sso_tenant_deactivated` | this platform's session gate: every tenant the account is a live member of is deleted | `errorCallbackURL` |
+         *     | `sso_sign_in_failed` | this platform's provisioning or the session after it: the user's account is deleted, the default role could not be assigned, the provider's id is reserved, a database error, no provisioning verdict, or the session could not be finished | `errorCallbackURL` |
+         *
+         *     Without `errorCallbackURL`, every row that lands on `errorCallbackURL` lands on
+         *     Better Auth's error page instead. The eight `sso_*` values are this platform's own
+         *     refusals: each is a 302 carrying `error` alone, never `error_description`. A
+         *     refusal in provisioning sets no session cookie; a failure after the session is
+         *     issued deletes the session and sends an expiring session cookie. The address is
+         *     the `errorCallbackURL` the sign-in started with: an absolute one is used as it is,
+         *     a relative one is resolved against this API's address and used only when it stays
+         *     on this API's origin (else Better Auth's error page), an `error` it already
+         *     carries is replaced, and the `Location` is always absolute. A SAML refusal never
+         *     falls back to `callbackURL`.
+         *
+         *     Errors from this route, in the order they are checked: the API's CORS check (403
+         *     `Access Denied`, "Origin not allowed", in the API's envelope); a body over 5 KB
+         *     (413 `Payload Too Large`, in the API's envelope); when CSRF protection is enabled
+         *     and the request carries a cookie, the API's CSRF check (403); Better Auth's rate
+         *     limit (429); when the
+         *     request carries a cookie, Better Auth's origin check (403 `MISSING_OR_NULL_ORIGIN`
+         *     or `INVALID_ORIGIN`); an untrusted `callbackURL`, `errorCallbackURL` or
+         *     `newUserCallbackURL`, which must each be an absolute URL on a trusted origin or a
+         *     relative path, which resolves against this API's host (403; 400 when one is not a
+         *     string); a `providerId` that is a built-in account provider id in any letter case
+         *     (403 "This single sign-on provider cannot be used.", from this API's before-hook,
+         *     which runs before the body schema); the body schema
+         *     (400 `VALIDATION_ERROR`); then the handler. Better Auth's bodies are
+         *     `{ "code", "message" }` or `{ "message" }`, not this API's envelope.
+         */
+        post: operations["signInSso"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4241,14 +4442,14 @@ export interface components {
         /** @enum {string} */
         JobOutcome: "succeeded" | "failed" | "cancelled" | "abandoned";
         /** @enum {string} */
-        JobOperation: "create" | "delete" | "update" | "resize" | "rescue" | "unrescue" | "attach" | "detach" | "acquire" | "release" | "rebind" | "reset" | "rename" | "rotate" | "rebuild" | "reboot" | "upgrade" | "deploy" | "undeploy";
+        JobOperation: "create" | "delete" | "update" | "resize" | "rescue" | "unrescue" | "attach" | "detach" | "acquire" | "release" | "rebind" | "reset" | "rename" | "rotate" | "rebuild" | "reboot" | "upgrade" | "deploy" | "undeploy" | "add_private_ip" | "remove_private_ip";
         WorkflowName: string;
         /** @enum {string} */
         JobStepStatus: "pending" | "running" | "completed" | "failed" | "skipped";
         /** @enum {string} */
-        HoldResourceType: "virtual_machine" | "gpu_vm" | "volume" | "custom_image" | "custom_image_deployment" | "vpc" | "vpc_subnet" | "vpc_nsg" | "vpc_public_ip" | "l2_segment" | "vpc_vpn_connection" | "vpc_vpn_appliance" | "vpc_vpn_gateway" | "provider_tenancy" | "datacenter_tenancy" | "vpc_public_ip_acquire";
+        HoldResourceType: "virtual_machine" | "gpu_vm" | "volume" | "custom_image" | "custom_image_deployment" | "vpc" | "vpc_subnet" | "vpc_nsg" | "vpc_public_ip" | "l2_segment" | "vpc_vpn_connection" | "vpc_vpn_appliance" | "vpc_vpn_gateway" | "provider_account" | "provider_tenancy" | "datacenter_tenancy" | "vpc_public_ip_acquire";
         /** @enum {string} */
-        JobResourceType: "virtual_machine" | "gpu_vm" | "volume" | "custom_image" | "custom_image_deployment" | "vpc" | "vpc_subnet" | "vpc_nsg" | "vpc_public_ip" | "l2_segment" | "vpc_vpn_connection" | "vpc_vpn_appliance" | "vpc_vpn_gateway";
+        JobResourceType: "virtual_machine" | "gpu_vm" | "volume" | "custom_image" | "custom_image_deployment" | "vpc" | "vpc_subnet" | "vpc_nsg" | "vpc_public_ip" | "l2_segment" | "vpc_vpn_connection" | "vpc_vpn_appliance" | "vpc_vpn_gateway" | "provider_account";
         /** @enum {string} */
         TenantJobResourceType: "virtual_machine" | "gpu_vm" | "volume" | "custom_image" | "custom_image_deployment" | "vpc" | "vpc_subnet" | "vpc_nsg" | "vpc_public_ip" | "l2_segment" | "vpc_vpn_connection" | "vpc_vpn_gateway";
         /** @description Every field the tenant `Job` and the platform `PlatformJob` share. */
@@ -5148,7 +5349,7 @@ export interface components {
             };
         };
         /**
-         * @description A VM network interface. `world` is the discriminator: exactly one linkage is live per row (`chk_vm_interfaces_one_linkage`), so the identity fields of the other world are null. A `vpc` row carries vpcSubnetId/subnetName/vpcId/vpcName and cidrBlock (the subnet's); an `l2` row carries only l2SegmentId/l2SegmentName — a segment has no address or subnet to report.
+         * @description A VM network interface. `world` is the discriminator: exactly one linkage is live per row (`chk_vm_interfaces_one_linkage`), so the identity fields of the other world are null. A `vpc` row carries vpcSubnetId/subnetName/nsgId/nsgName/vpcId/vpcName and cidrBlock (the subnet's); an `l2` row carries only l2SegmentId/l2SegmentName — a segment has no address or subnet to report.
          * @example {
          *       "id": "550e8400-e29b-41d4-a716-446655440040",
          *       "networkInterface": 0,
@@ -5160,10 +5361,36 @@ export interface components {
          *       "publicIpId": "550e8400-e29b-41d4-a716-446655440050",
          *       "publicIpOperationState": "attached",
          *       "privateIp": "10.0.1.15",
+         *       "privateIps": [
+         *         {
+         *           "id": "550e8400-e29b-41d4-a716-446655440080",
+         *           "ipAddress": "10.0.1.15",
+         *           "isPrimary": true,
+         *           "state": "ready",
+         *           "failureReason": null,
+         *           "publicIp": "203.0.113.42",
+         *           "publicIpId": "550e8400-e29b-41d4-a716-446655440050",
+         *           "publicIpOperationState": "attached",
+         *           "createdAt": "2026-12-14T12:00:00.000Z"
+         *         },
+         *         {
+         *           "id": "550e8400-e29b-41d4-a716-446655440081",
+         *           "ipAddress": "10.0.1.27",
+         *           "isPrimary": false,
+         *           "state": "ready",
+         *           "failureReason": null,
+         *           "publicIp": null,
+         *           "publicIpId": null,
+         *           "publicIpOperationState": null,
+         *           "createdAt": "2026-12-14T12:05:00.000Z"
+         *         }
+         *       ],
          *       "world": "vpc",
          *       "cidrBlock": "10.0.1.0/24",
          *       "vpcSubnetId": "550e8400-e29b-41d4-a716-446655440060",
          *       "subnetName": "app-tier",
+         *       "nsgId": "550e8400-e29b-41d4-a716-446655440080",
+         *       "nsgName": "app-tier-sg",
          *       "vpcId": "550e8400-e29b-41d4-a716-446655440070",
          *       "vpcName": "Production VPC",
          *       "l2SegmentId": null,
@@ -5188,14 +5415,40 @@ export interface components {
             operationError: string | null;
             macAddress?: string | null;
             publicIp?: string | null;
-            /** @description The id of the elastic public IP bound to this interface (the public IP list names the same interface as its `interfaceId`), or of the address an operation in flight concerns on it (an attach binding it, a detach or release unbinding it); null when neither. */
+            /** @description The id of the elastic public IP bound to this interface's primary private address, or of the one an operation in flight concerns on that address (an attach binding it, a detach or release unbinding it); null when neither. A public IP on another private address of the interface is served on that address's entry of `privateIps`, not in this field. */
             publicIpId?: string | null;
             /**
              * @description The address on `publicIpId`, as its jobs have it: `attaching` from a public-IP attach's 202 until its job ends, `detaching` or `releasing` from a detach or release of the bound address until its job ends (the address stays on its interface until then, its binding cleared or not), `attached` when it is bound with nothing in flight; null when no address is bound or in flight.
              * @enum {string|null}
              */
             publicIpOperationState: "attaching" | "attached" | "detaching" | "releasing" | null;
+            /** @description The interface's primary private address; null on an L2 interface. */
             privateIp?: string | null;
+            /** @description Every private address of the interface, the primary first, then the secondaries by address in numeric order, each with the public IP on it. Empty on an L2 interface. The scalar `privateIp`, `publicIp`, `publicIpId` and `publicIpOperationState` keep their meaning: the primary address and the public IP on it. */
+            privateIps: {
+                /** Format: uuid */
+                id: string;
+                /** @description Null only on the primary of an interface the provider has not answered yet. */
+                ipAddress: string | null;
+                isPrimary: boolean;
+                /**
+                 * @description `adding` from an add's 202 until its job ends (a failed or cancelled add removes the address, or leaves it `failed` when that removal does not complete), `removing` from a remove's 202 until its job ends, `failed` when an add or a remove did not complete (`failureReason` says why; remove the address to reconcile), `ready` otherwise. A primary is always `ready`.
+                 * @enum {string}
+                 */
+                state: "adding" | "ready" | "failed" | "removing";
+                failureReason: string | null;
+                /** @description The public IP bound to this address, else the one an operation in flight concerns on it; null when neither. */
+                publicIp: string | null;
+                /** Format: uuid */
+                publicIpId: string | null;
+                /**
+                 * @description That public IP's operation in flight, `attached` when it is bound with nothing in flight; null when there is no public IP.
+                 * @enum {string|null}
+                 */
+                publicIpOperationState: "attaching" | "attached" | "detaching" | "releasing" | null;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
             /**
              * @description Which linkage kind this interface has. Tells the consumer which identity fields below are live.
              * @enum {string}
@@ -5210,6 +5463,13 @@ export interface components {
             vpcSubnetId?: string | null;
             /** @description Live when `world` is `vpc`. */
             subnetName?: string | null;
+            /**
+             * Format: uuid
+             * @description The security group bound to the interface's subnet, whose rules filter every private address on the interface. Live when `world` is `vpc`.
+             */
+            nsgId?: string | null;
+            /** @description That security group's display name. */
+            nsgName?: string | null;
             /**
              * Format: uuid
              * @description Live when `world` is `vpc`.
@@ -5616,7 +5876,7 @@ export interface components {
             hasUserData: boolean;
             /** @description The job holding the image — its delete, which holds the image until it ends — while that job has not ended (a queued job included), or null when none does. */
             heldBy: components["schemas"]["HeldBy"] | null;
-            /** @description Why a parked delete left the image `deleting`: the delete failed or was abandoned; DELETE the image again to retry. Null otherwise. */
+            /** @description Why the image is `failed`: why its upload was refused or did not complete; or why a parked delete left it `deleting`: the delete failed or was abandoned; DELETE the image again to retry. Null otherwise, and on a `failed` image whose reason was not kept. */
             failureReason: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -5633,6 +5893,8 @@ export interface components {
          *       "imageType": "template",
          *       "uefi": true,
          *       "networkHotplug": true,
+         *       "diskController": "virtio",
+         *       "networkAdapter": "virtio",
          *       "username": "admin",
          *       "config": {
          *         "type": "cloud-init",
@@ -5688,6 +5950,16 @@ export interface components {
             uefi: boolean;
             /** @description Whether VMs created from this image support network hotplug */
             networkHotplug?: boolean;
+            /**
+             * @description The controller the root disk of a VM created from this image is attached through: `virtio` gives a VirtIO disk, `sata` a SATA disk. `virtio` needs the VirtIO drivers in the image. Null when the image was made before the setting existed; its VMs get the data center's default. A change applies to VMs created after it.
+             * @enum {string|null}
+             */
+            diskController: "virtio" | "sata" | null;
+            /**
+             * @description The network card a VM created from this image gets: `virtio` gives a VirtIO card, `e1000` an Intel e1000 card. `virtio` needs the VirtIO drivers in the image. Null when the image was made before the setting existed; its VMs get the data center's default. A change applies to VMs created after it.
+             * @enum {string|null}
+             */
+            networkAdapter: "virtio" | "e1000" | null;
             /** @description Default login username */
             username?: string | null;
             /** @description Image configuration object (e.g. { type: "cloud-init", managed: true } or { type: "none", managed: false }) */
@@ -5724,7 +5996,7 @@ export interface components {
             deployments: components["schemas"]["CustomImageDeployment"][];
             /** @description The job holding the image — its delete, which holds the image until it ends — while that job has not ended (a queued job included), or null when none does. */
             heldBy: components["schemas"]["HeldBy"] | null;
-            /** @description Why a parked delete left the image `deleting`: the delete failed or was abandoned; DELETE the image again to retry. Null otherwise. */
+            /** @description Why the image is `failed`: why its upload was refused or did not complete; or why a parked delete left it `deleting`: the delete failed or was abandoned; DELETE the image again to retry. Null otherwise, and on a `failed` image whose reason was not kept. */
             failureReason: string | null;
         };
         /** @description A volume as the detail read serializes it. */
@@ -5795,12 +6067,6 @@ export interface components {
             /** @description Name of attached VM if attached */
             virtualMachineName?: string | null;
             deviceName?: string | null;
-            /** @description Project information */
-            project?: {
-                /** @description Null until the volume's create has bound the tenant's project. */
-                id?: number | null;
-                name?: string;
-            };
             /**
              * Format: uuid
              * @description Resource group ID
@@ -5928,6 +6194,8 @@ export interface components {
             virtualMachineName?: string | null;
             /** @description The address the subnet assigned this port. Null until the provider port exists — a reservation is listed before it has one. */
             privateIp?: string | null;
+            /** @description How many private address entries the interface has: its primary and its secondaries, in any state, a removed address not counted. `privateIp` is the primary. A reservation counts 1 while `privateIp` is still null: its primary entry exists before the provider has answered an address. */
+            privateIpCount?: number;
             /** @description The wire ordinal (`vmnic`). */
             networkInterface?: number | null;
             macAddress?: string | null;
@@ -6151,11 +6419,21 @@ export interface components {
             failureReason?: string | null;
             /**
              * Format: uuid
-             * @description The network interface the address is bound to — the binding itself. Null on a held address.
+             * @description The network interface the bound private address is on. Null on a held address. An interface with several private addresses can be named by several public IPs.
              */
             interfaceId?: string | null;
             /**
-             * @description The attach, detach or release of a bound address in flight on the address, from its 202 until its job ends; null when none. Beside the binding, never instead of it: `interfaceId` changes only when the job's own step writes it. A release of a held address sets none. Always present.
+             * Format: uuid
+             * @description The private address of that interface the public IP answers on — the binding itself. Null on a held address.
+             */
+            privateIpId?: string | null;
+            /**
+             * @description That private address. Null on a held address, and while a VM create's public IP waits for the machine's first address.
+             * @example 10.0.1.25
+             */
+            privateIp?: string | null;
+            /**
+             * @description The attach, detach or release of a bound address in flight on the address, from its 202 until its job ends; null when none. Beside the binding, never instead of it: `privateIpId` changes only when the job's own step writes it. A release of a held address sets none. Always present.
              * @enum {string|null}
              */
             operationState: "attaching" | "detaching" | "releasing" | null;
@@ -6260,6 +6538,7 @@ export interface components {
          *         "countryAbbr": "US",
          *         "country": "United States"
          *       },
+         *       "consoleEnabled": true,
          *       "imageName": "Ubuntu 24.04",
          *       "primaryPrivateIp": "10.0.1.5",
          *       "primaryPublicIp": "203.0.113.45",
@@ -6317,6 +6596,8 @@ export interface components {
                 countryAbbr: string;
                 country: string;
             };
+            /** @description The data center's console setting (`datacenters.console_enabled`), as the detail's `consoleEnabled` reads it. */
+            consoleEnabled: boolean;
             /** @example Ubuntu 24.04 */
             imageName?: string;
             /** @example 10.0.1.5 */
@@ -6574,6 +6855,8 @@ export interface components {
                 countryAbbr?: string;
                 country?: string;
             };
+            /** @description The image name read from the catalog when the create was requested, in the catalog's spelling (for example `ubuntu-22.04`). A create's `imageName` is matched without regard to letter case or accents, so this may differ in spelling from what the create sent. Stored on the VM and returned as it is; an older GPU VM may return `massed-compute-default`. */
+            imageName: string;
             /** Format: uuid */
             resourceGroupId: string;
             resourceGroupName: string;
@@ -6643,8 +6926,10 @@ export interface components {
             resourceGroupId: string;
             /** @description Resource group name */
             resourceGroupName: string;
-            /** @description OS image name */
+            /** @description The image's display name. */
             image?: string;
+            /** @description The image name read from the catalog when the create was requested, in the catalog's spelling (for example `ubuntu-22.04`). A create's `imageName` is matched without regard to letter case or accents, so this may differ in spelling from what the create sent. Stored on the VM and returned as it is; an older GPU VM may return `massed-compute-default`. */
+            imageName: string;
             /** @description OS username for SSH access */
             username: string;
             /**
@@ -6806,13 +7091,14 @@ export interface components {
              * @enum {string}
              */
             protocol: "oidc" | "saml";
-            /** @description Unique, URL-safe identifier for this provider */
+            /** @description Unique, URL-safe identifier for this provider. A built-in account provider id (credential, email-otp, magic-link, phone-number, anonymous or siwe), in any letter case, is refused with 422 "providerId is reserved". */
             providerId: string;
             /**
              * Format: uri
              * @description OIDC issuer URL, or the IdP entityID for SAML
              */
             issuer: string;
+            /** @description One host name with at least one dot, such as `example.com`; a list, a URL or a trailing dot is refused with 422. Stored trimmed and in lower case. */
             domain: string;
             label?: string;
             disableImplicitSignUp?: boolean;
@@ -6828,6 +7114,7 @@ export interface components {
             jwksEndpoint?: string;
             /** Format: uri */
             discoveryEndpoint?: string;
+            /** @description OIDC only. The scopes requested at sign-in; `openid`, `email` and `profile` when omitted. */
             scopes?: string[];
             /** @description SAML only — full IdP federation metadata XML (mutually sufficient with entryPoint + cert) */
             idpMetadataXml?: string;
@@ -6859,6 +7146,7 @@ export interface components {
             protocol: "oidc" | "saml";
             /** Format: uri */
             issuer?: string;
+            /** @description One host name with at least one dot, such as `example.com`; a list, a URL or a trailing dot is refused with 422. Stored trimmed and in lower case. */
             domain?: string;
             label?: string;
             enabled?: boolean;
@@ -6959,12 +7247,20 @@ export interface components {
              */
             osFamily: "linux" | "windows" | "other";
             /**
-             * @description Original filename. The extension drives format inference:
-             *     `.qcow2` → qcow2, `.raw`/`.img` → raw, `.iso` → iso. Unknown
-             *     extensions are rejected with 400.
+             * @description Original filename. When no `format` is sent, the extension
+             *     decides the format: `.qcow2` → qcow2, `.raw`/`.img` → raw,
+             *     `.iso` → iso; an unknown extension is then rejected with 400.
              * @example ubuntu-2404.qcow2
              */
             filename: string;
+            /**
+             * @description The file's real format. Sent, it wins over the filename's
+             *     extension and decides the stored object's name; omitted, the
+             *     extension decides. A QCOW2 file named `.img` must be sent with
+             *     `format: qcow2`.
+             * @enum {string}
+             */
+            format?: "qcow2" | "raw" | "iso";
             /** @description File size in bytes. Capped at the configured maximum (default 50 GiB). */
             contentLength: number;
             /**
@@ -6974,6 +7270,22 @@ export interface components {
              * @default true
              */
             uefi: boolean;
+            /**
+             * @description The controller the root disk of a VM created from the image is
+             *     attached through, a VirtIO or a SATA disk; `virtio` needs the
+             *     VirtIO drivers in the image.
+             * @default virtio
+             * @enum {string}
+             */
+            diskController: "virtio" | "sata";
+            /**
+             * @description The network card a VM created from the image gets, a VirtIO or
+             *     an Intel e1000 card; `virtio` needs the VirtIO drivers in the
+             *     image.
+             * @default virtio
+             * @enum {string}
+             */
+            networkAdapter: "virtio" | "e1000";
             /**
              * @description Whether the image supports NIC hot-add/remove while the VM is
              *     running. Optional — defaults to `false` when omitted. Settable
@@ -7090,6 +7402,9 @@ export interface components {
              *     - `failed`: the image could not be made available, or the deployment's removal failed
              *       (`failureReason` says which). Retry a failed deploy through
              *       `POST .../deployments/{datacenterId}/retry`, or delete the deployment.
+             *       A deployment whose `failureReason` is "The provider rejected the image because the file's contents do not match its format. Delete the image and upload the file again."
+             *       is not retried: the retry answers `RESOURCE_NOT_RETRYABLE` with `details.reason`
+             *       `not_parked`; delete the image and upload the file again.
              * @enum {string}
              */
             state: "registering" | "ready" | "failed";
@@ -7102,7 +7417,7 @@ export interface components {
             stateChangedAt: string;
             /** @description Why the deployment is `failed`. Null otherwise. */
             failureReason?: string | null;
-            /** @description The job holding the deployment — its deploy, which holds it for the whole registration, its removal, or the image's delete — while that job has not ended (a queued job included), or a firmware update from the moment its step takes the row until the job ends (a queued firmware job is not yet a holder); null when none does. */
+            /** @description The job holding the deployment — its deploy, which holds it for the whole registration, its removal, or the image's delete — while that job has not ended (a queued job included), or a firmware or hardware update from the moment its step takes the row until the job ends (a queued firmware or hardware job is not yet a holder); null when none does. */
             heldBy: components["schemas"]["HeldBy"] | null;
         };
         /**
@@ -7190,11 +7505,11 @@ export interface components {
              * @description Tenant scope for the key
              */
             entityId?: string;
-            /** @description Whether rate limiting is enabled */
+            /** @description Every key is rate limited whatever this holds; the stored flag is kept for compatibility */
             rateLimitEnabled?: boolean;
-            /** @description Maximum requests per window */
+            /** @description Requests the key may make in one window (10,000 unless GPCN set another); null reads as 10,000 */
             rateLimitMax?: number | null;
-            /** @description Rate limit window as stored; the unit is being settled under the rate-limiting work */
+            /** @description The rate-limit window in seconds (3,600 unless GPCN set another); null reads as 3,600 */
             rateLimitWindow?: number | null;
             /**
              * Format: uuid
@@ -7313,7 +7628,8 @@ export interface components {
          *         }
          *       ],
          *       "inviteStatus": "activated",
-         *       "inviteExpiresAt": null
+         *       "inviteExpiresAt": null,
+         *       "passwordSignInAllowed": true
          *     }
          */
         UserModel: {
@@ -7342,15 +7658,37 @@ export interface components {
             /** @description Roles assigned to the user */
             roles: components["schemas"]["UserListRoleInfo"][];
             /**
-             * @description User activation status: activated (account active), pending (awaiting activation), expired (invite token expired)
+             * @description User activation status: activated (Active: has activated and can sign in now), no_access (has activated, and neither a usable password nor a usable single sign-on link lets them in today), pending (has not activated; the invitation is live), expired (has not activated; the invitation has expired). A user who has activated holds a password, a verified email or a link to an identity provider, or is a legacy user.
              * @enum {string}
              */
-            inviteStatus: "activated" | "pending" | "expired";
+            inviteStatus: "activated" | "no_access" | "pending" | "expired";
             /**
              * Format: date-time
              * @description When the invite token expires. Only set when inviteStatus is "pending".
              */
             inviteExpiresAt?: string | null;
+            /**
+             * @description Whether password sign-in is open to the user. `false` when the user is
+             *     SSO-managed or holds a live SSO link, unless exactly one governing
+             *     tenant resolves and it has turned on its password fallback; while
+             *     `false`, password sign-in and password reset are refused. It does not say
+             *     whether the user has a password: a user who has not set one yet (a pending
+             *     invitation) reads `true`.
+             */
+            passwordSignInAllowed: boolean;
+        };
+        /** @description User figures for the tenant the list reads, for summary cards: the filters, search, sort and page leave them unchanged. The four status counts do not partition the tenant's users: a user removed from this tenant whose account lives on is in none. */
+        UserListCounts: {
+            /** @description Users who have activated their account and can sign in now (Active), as `inviteStatus=activated` lists them. */
+            active: number;
+            /** @description Users who have activated their account and cannot sign in now (No access), as `inviteStatus=no_access` lists them. */
+            noAccess: number;
+            /** @description Users invited and not yet activated, Pending or Expired, as `inviteStatus=pending&inviteStatus=expired` lists them. */
+            invited: number;
+            /** @description Deleted users, as `deletedFilter=only` lists them. */
+            deleted: number;
+            /** @description Users of the tenant, not deleted, who signed in during the last seven days. */
+            signedInLast7Days: number;
         };
         /**
          * @description Resource group info for user list display
@@ -7427,7 +7765,8 @@ export interface components {
          *       "updatedAt": "2026-01-20T14:30:00.000Z",
          *       "deletedAt": null,
          *       "inviteStatus": "activated",
-         *       "inviteExpiresAt": null
+         *       "inviteExpiresAt": null,
+         *       "passwordSignInAllowed": true
          *     }
          */
         UserDetailsModel: {
@@ -7447,15 +7786,24 @@ export interface components {
              */
             deletedAt?: string | null;
             /**
-             * @description User activation status: activated (account active), pending (awaiting activation), expired (invite token expired)
+             * @description User activation status: activated (Active: has activated and can sign in now), no_access (has activated, and neither a usable password nor a usable single sign-on link lets them in today), pending (has not activated; the invitation is live), expired (has not activated; the invitation has expired). A user who has activated holds a password, a verified email or a link to an identity provider, or is a legacy user.
              * @enum {string}
              */
-            inviteStatus: "activated" | "pending" | "expired";
+            inviteStatus: "activated" | "no_access" | "pending" | "expired";
             /**
              * Format: date-time
              * @description When the invite token expires. Only set when inviteStatus is "pending".
              */
             inviteExpiresAt?: string | null;
+            /**
+             * @description Whether password sign-in is open to the user. `false` when the user is
+             *     SSO-managed or holds a live SSO link, unless exactly one governing
+             *     tenant resolves and it has turned on its password fallback; while
+             *     `false`, password sign-in and password reset are refused. It does not say
+             *     whether the user has a password: a user who has not set one yet (a pending
+             *     invitation) reads `true`.
+             */
+            passwordSignInAllowed: boolean;
             /**
              * Format: date-time
              * @description When the user last logged in, or null if they never have
@@ -7489,7 +7837,7 @@ export interface components {
             twoFactorEnabled?: boolean;
             /** @description Whether the user has 2FA enrolled */
             mfaEnabled?: boolean;
-            /** @description False on an otherwise-valid session means an SSO MFA re-challenge is pending — the session authenticates but non-MFA routes return 403 until TOTP/OTP clears it. Clients should route to the MFA step in that case. */
+            /** @description Always true for an authenticated caller. It once marked a session still owing a second factor; no session does now. A password sign-in by a user with the second-factor flag issues a session only after that factor, or on a device that user has trusted, and an SSO sign-in's second factor is the identity provider's. */
             mfaVerified?: boolean;
         };
         /** @description The credential the request authenticated with. `name` and `keyStart` are present only for `api_key`, where each is null when the key row can no longer be read. Timestamps are null when the backing row can no longer be read. */
@@ -7554,7 +7902,7 @@ export interface components {
              */
             permissions: string[];
         };
-        /** @description The grants enforcement will apply to requests made with this credential. `source` is `api_key_role` when the key is scoped to a role — only that role is checked — and `user_roles` for a session or a key that inherits its owner's assignments. */
+        /** @description The grants enforcement will apply to requests made with this credential. `source` is `api_key_role` when the key is scoped to a role — its permissions are cut to those both the role and the key's owner hold in the acting tenant, a permission the owner covers (such as `role:assign-scoped` through `role:create`) included — and `user_roles` for a session or a key that inherits its owner's assignments. */
         AuthGrants: {
             /** @enum {string} */
             source: "user_roles" | "api_key_role";
@@ -7566,13 +7914,72 @@ export interface components {
             /** @description Order is unspecified. */
             roles: components["schemas"]["AuthGrantRole"][];
             /**
-             * @description Union across roles, sorted and deduplicated, except that a role assigned inside a resource group contributes no management permission (role, resource-group and user writes, the resource-group bypass, `api-keys:manage`, every `sso` verb, `entity:update`, entity-note, tag, address and contact writes, `audit-log:manage`, `entity:hierarchy`, `audit-log:hierarchy`, and every platform-reserved permission, such as each admin center area's `platform-<area>:*`): no gate credits one from a group-scoped assignment. Each entry in `roles` still lists its role's permissions in full. Describes what `requirePermission`-gated routes will allow; routes that also apply entity scoping (`checkEntityScopedPermission`) intersect these with the acting user's entity-scoped grant for the tenant, which is not represented here. A role's scope records the assignment the grant came from, not a map of where enforcement will honour it: enforcement also reaches descendant entities, and varies by check.
+             * @description Union across roles, sorted and deduplicated, except that a role assigned inside a resource group contributes no management permission (role, resource-group and user writes, the resource-group bypass, `api-keys:manage`, every `sso` verb, `entity:update`, entity-note, tag, address and contact writes, `audit-log:manage`, `entity:hierarchy`, `audit-log:hierarchy`, and every platform-reserved permission, such as each admin center area's `platform-<area>:*`): no gate credits one from a group-scoped assignment. Each entry in `roles` still lists its role's permissions in full. Only the assignments that count in the acting tenant under `can`, the check the route gates make there, are listed; a role's scope records the assignment the grant came from.
              * @example [
              *       "user:create",
              *       "vm:read"
              *     ]
              */
             permissions: string[];
+        };
+        /** @description The explorer filter keys a saved query's body accepts. Every key is optional; a key not listed here is dropped. `privilegedOnly` and `dataExposureOnly` are sent as the strings `true` and `false`; a read of the saved query returns them as booleans. */
+        AuditEventFilters: {
+            /** @enum {string} */
+            category?: "auth" | "admin" | "security" | "data" | "config" | "session" | "api_key" | "rbac" | "resource" | "entity" | "billing" | "audit_log" | "job" | "system";
+            /** @description One exact action (e.g., `vm.create.succeeded`). */
+            action?: string;
+            /** @description Any of several exact actions. */
+            actions?: string[];
+            /** @enum {string} */
+            outcome?: "success" | "failure" | "denied";
+            /** Format: uuid */
+            actorUserId?: string;
+            targetType?: string;
+            targetId?: string;
+            /** Format: uuid */
+            jobId?: string;
+            search?: string;
+            /** @description An ISO-8601 datetime with offset, or a bare YYYY-MM-DD date. */
+            occurredAfter?: string;
+            /** @description An ISO-8601 datetime with offset, or a bare YYYY-MM-DD date. */
+            occurredBefore?: string;
+            /**
+             * @description The string `true` or `false`; a JSON boolean is refused with 422.
+             * @enum {string}
+             */
+            privilegedOnly?: "true" | "false";
+            /**
+             * @description The string `true` or `false`; a JSON boolean is refused with 422.
+             * @enum {string}
+             */
+            dataExposureOnly?: "true" | "false";
+        };
+        /** @description The filter keys an export applies. Every key is optional; a key not listed here is dropped, except `search`, `occurredAfter`, `occurredBefore` and `resourceGroupId`, which are refused with 422. */
+        AuditExportFilters: {
+            /** @enum {string} */
+            category?: "auth" | "admin" | "security" | "data" | "config" | "session" | "api_key" | "rbac" | "resource" | "entity" | "billing" | "audit_log" | "job" | "system";
+            /** @description One exact action (e.g., `vm.create.succeeded`). */
+            action?: string;
+            /** @description Any of several exact actions. */
+            actions?: string[];
+            /** @enum {string} */
+            outcome?: "success" | "failure" | "denied";
+            /** Format: uuid */
+            actorUserId?: string;
+            targetType?: string;
+            targetId?: string;
+            /** Format: uuid */
+            jobId?: string;
+            /**
+             * @description The string `true` or `false`; a JSON boolean is refused with 422.
+             * @enum {string}
+             */
+            privilegedOnly?: "true" | "false";
+            /**
+             * @description The string `true` or `false`; a JSON boolean is refused with 422.
+             * @enum {string}
+             */
+            dataExposureOnly?: "true" | "false";
         };
         AuditLogSummary: {
             /** @description Length of the aggregation window, in days. */
@@ -8008,8 +8415,6 @@ export interface operations {
                 search?: string;
                 /** @description Filter by attached VM ID (single or comma-separated for multiple) */
                 "filter[virtualMachineId]"?: string;
-                /** @description Filter by project ID (single or comma-separated for multiple) */
-                "filter[projectId]"?: string;
                 /** @description Filter by resource group ID (single or comma-separated UUIDs for multiple) */
                 "filter[resourceGroupId]"?: string;
                 /** @description Filter by status (single or comma-separated for multiple) */
@@ -8115,12 +8520,6 @@ export interface operations {
                             /** @description Name of attached VM if attached */
                             virtualMachineName?: string | null;
                             deviceName?: string | null;
-                            /** @description Project information */
-                            project?: {
-                                /** @description Null until the volume's create has bound the tenant's project. */
-                                id?: number | null;
-                                name?: string;
-                            };
                             /**
                              * Format: uuid
                              * @description Resource group ID
@@ -8237,7 +8636,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The data center is unavailable for new resources (`This datacenter is currently unavailable for new resource provisioning`), or the SKU was retired or made unavailable while the request ran (`SKU was retired during provisioning — please retry with a different SKU.`). */
+            /** @description The data center is unavailable for new resources (error code "DATACENTER_UNAVAILABLE", `This datacenter is currently unavailable for new resource provisioning`), or the SKU was retired or made unavailable while the request ran (`SKU was retired during provisioning — please retry with a different SKU.`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8386,12 +8785,6 @@ export interface operations {
                             /** @description Name of attached VM if attached */
                             virtualMachineName?: string | null;
                             deviceName?: string | null;
-                            /** @description Project information */
-                            project?: {
-                                /** @description Null until the volume's create has bound the tenant's project. */
-                                id?: number | null;
-                                name?: string;
-                            };
                             /**
                              * Format: uuid
                              * @description Resource group ID
@@ -8410,7 +8803,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The caller does not hold `volume:update` in the group the volume is in now, or in the destination group (code "Insufficient Permissions", message "You do not have permission to perform this action."); or the destination is not a resource group the caller is a member of (code "Entity Access Denied", message "You do not have access to the specified resource group"). A `resourceGroupId` that names no group in your tenant answers one of these 403s, never a 404. Pick a destination from `GET /resource-groups`, or ask a tenant administrator for a role in that group. */
+            /** @description The caller does not hold `volume:update` in the group the volume is in now, or in the destination group (code "Insufficient Permissions", message "You do not have permission to perform this action. Please ask your administrator to validate your role assignments."); or the destination is not a resource group the caller is a member of (code "Entity Access Denied", message "You do not have access to the specified resource group"). A `resourceGroupId` that names no group in your tenant answers one of these 403s, never a 404. Pick a destination from `GET /resource-groups`, or ask a tenant administrator for a role in that group. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8637,7 +9030,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description A job holds the volume (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available." or `superseded` with "This resource cannot be retried: a later job on this row supersedes it."). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
+            /** @description A job holds the volume (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available." or `superseded` with "This resource cannot be retried: a later job on this row supersedes it."). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code "DATACENTER_UNAVAILABLE" and "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8994,8 +9387,6 @@ export interface operations {
                 page?: components["parameters"]["PageParam"];
                 /** @description Items per page (max varies by endpoint; default max 100) */
                 limit?: components["parameters"]["LimitParam"];
-                /** @description Sort field and direction (e.g., "createdAt:desc", "name:asc"). Supports comma-separated values for multi-column sorting. */
-                sort?: components["parameters"]["SortParam"];
                 /** @description Search term to filter members by name or email */
                 search?: string;
                 /** @description Optional tenant ID for cross-tenant access. If omitted, defaults to your tenant. Requires hierarchy access. */
@@ -9082,7 +9473,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Another resource group in the tenant already has this name (code "Resource Group Name Already Taken"). Choose another name. */
+            /** @description `RESOURCE_GROUP_IS_DEFAULT`: the group is the tenant's Default group, whose name and description are fixed. Or another resource group in the tenant already has this name (code "Resource Group Name Already Taken"); choose another name. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9425,6 +9816,8 @@ export interface operations {
                 search?: components["parameters"]["SearchParam"];
                 /** @description Only VPCs in this data center. */
                 datacenterId?: string;
+                /** @description Only VPCs in this resource group. It narrows the list within the groups the caller can see; a group the caller cannot see lists nothing. */
+                resourceGroupId?: string;
                 /** @description Only VPCs in this lifecycle state. */
                 status?: components["schemas"]["VpcStatus"];
             };
@@ -9528,7 +9921,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Name already taken (error code "VPC_NAME_ALREADY_TAKEN"), CIDR overlap unacknowledged (error code "VPC_CIDR_OVERLAP_UNCONFIRMED"; details carries `overlapping` — the visible overlapping VPCs — and `hiddenOverlapCount` for overlaps outside the caller's resource groups), or the data center is unavailable for new resources (`This datacenter is currently unavailable for new resource provisioning`). */
+            /** @description Name already taken (error code "VPC_NAME_ALREADY_TAKEN"), CIDR overlap unacknowledged (error code "VPC_CIDR_OVERLAP_UNCONFIRMED"; details carries `overlapping` — the visible overlapping VPCs — and `hiddenOverlapCount` for overlaps outside the caller's resource groups), or the data center is unavailable for new resources (error code "DATACENTER_UNAVAILABLE", `This datacenter is currently unavailable for new resource provisioning`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9717,7 +10110,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description A job holds the VPC (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available.", `superseded` with "This resource cannot be retried: a later job on this row supersedes it." or `name_taken` with "The name is now used by another VPC; rename or delete this one." (the row stays parked)"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
+            /** @description A job holds the VPC (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available.", `superseded` with "This resource cannot be retried: a later job on this row supersedes it." or `name_taken` with "The name is now used by another VPC; rename or delete this one." (the row stays parked)"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code "DATACENTER_UNAVAILABLE" and "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11228,6 +11621,11 @@ export interface operations {
                      * @description The VPC network interface the address binds to
                      */
                     nicId: string;
+                    /**
+                     * Format: uuid
+                     * @description One of that interface's private addresses, which the public IP will answer on. Absent, the interface's primary address.
+                     */
+                    privateIpId?: string;
                 };
             };
         };
@@ -11244,7 +11642,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description A job holds the address (error code "RESOURCE_BUSY", message `<address> is busy: <verb> in progress.`, `details.heldBy` naming the job); or the address is not `ready`, was never allocated, or is already attached; or the target interface (or its machine) already carries a public IP. */
+            /** @description A job holds the address (error code "RESOURCE_BUSY", message `<address> is busy: <verb> in progress.`, `details.heldBy` naming the job); or the address is not `ready`, was never allocated, or is already attached; or the target private address is not ready, already has a public IP attached, or has a public IP operation in progress on it. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11253,7 +11651,7 @@ export interface operations {
                     "application/json": components["schemas"]["ResourceBusyError"] | components["schemas"]["Error"];
                 };
             };
-            /** @description The interface is not a VPC interface, or belongs to a different VPC */
+            /** @description The interface is not a VPC interface, or belongs to a different VPC; or the named private IP belongs to another interface */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11453,6 +11851,8 @@ export interface operations {
                 search?: components["parameters"]["SearchParam"];
                 /** @description Restrict the list to one data center. */
                 datacenterId?: string;
+                /** @description Only segments in this resource group. It narrows the list within the groups the caller can see; a group the caller cannot see lists nothing. */
+                resourceGroupId?: string;
             };
             header?: never;
             path?: never;
@@ -11552,7 +11952,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A segment with this name already exists in the data center (error code "L2_SEGMENT_NAME_ALREADY_TAKEN"); choose another name. Or the data center is unavailable for new resources (`This datacenter is currently unavailable for new resource provisioning`). */
+            /** @description A segment with this name already exists in the data center (error code "L2_SEGMENT_NAME_ALREADY_TAKEN"); choose another name. Or the data center is unavailable for new resources (error code "DATACENTER_UNAVAILABLE", `This datacenter is currently unavailable for new resource provisioning`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11650,7 +12050,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description You do not hold `l2-segment:update` in the segment's current resource group, or, when the body moves it, in the destination group (code "Insufficient Permissions", message "You do not have permission to perform this action."). A move needs the permission in both groups. */
+            /** @description You do not hold `l2-segment:update` in the segment's current resource group, or, when the body moves it, in the destination group (code "Insufficient Permissions", message "You do not have permission to perform this action. Please ask your administrator to validate your role assignments."). A move needs the permission in both groups. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11755,7 +12155,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description A job holds the segment (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available.", `superseded` with "This resource cannot be retried: a later job on this row supersedes it." or `name_taken` with "The name is now used by another segment; rename or delete this one." (the row stays parked)"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
+            /** @description A job holds the segment (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available.", `superseded` with "This resource cannot be retried: a later job on this row supersedes it." or `name_taken` with "The name is now used by another segment; rename or delete this one." (the row stays parked)"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code "DATACENTER_UNAVAILABLE" and "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12004,7 +12404,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         connected?: boolean;
-                        buildInfo?: string;
+                        /** @description The build this API task runs, from its version.json; empty when none was found. */
+                        buildInfo?: {
+                            buildTime?: string;
+                            gitCommit?: string;
+                            gitBranch?: string;
+                            version?: string;
+                        };
                     };
                 };
             };
@@ -12049,7 +12455,43 @@ export interface operations {
                 content: {
                     "application/json": {
                         connected?: boolean;
-                        buildInfo?: string;
+                        /** @description The build this API task runs, from its version.json; empty when none was found. */
+                        buildInfo?: {
+                            buildTime?: string;
+                            gitCommit?: string;
+                            gitBranch?: string;
+                            version?: string;
+                        };
+                        /** @description The remote API's address, sent when a remote API is configured and answered 200. */
+                        ipAddress?: string;
+                        /** @description The configured remote API URL, sent when a remote API is configured. */
+                        url?: string;
+                    };
+                };
+            };
+            /** @description A remote API is configured and answered a status other than 200: that status is passed through as `{ connected: false, buildInfo, url }`. A remote API that cannot be reached answers 500 with `{ message, statusCode }`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        connected: false;
+                        /** @description The build this API task runs, from its version.json; empty when none was found. */
+                        buildInfo: {
+                            buildTime?: string;
+                            gitCommit?: string;
+                            gitBranch?: string;
+                            version?: string;
+                        };
+                        /** @description The configured remote API URL. */
+                        url: string;
+                    } | {
+                        /** @description The failed request's own error message. */
+                        message: string;
+                        /** @enum {integer} */
+                        statusCode: 500;
                     };
                 };
             };
@@ -12066,6 +12508,8 @@ export interface operations {
                 mine?: "true";
                 resourceType?: components["schemas"]["TenantJobResourceType"];
                 resourceId?: string;
+                /** @description Only the jobs of this operation. With `resourceType` and `resourceId`, the first row is the newest job of that operation on one resource. */
+                operation?: components["schemas"]["JobOperation"];
                 page?: number;
                 /** @description Page size; a larger value is clamped to 100. */
                 limit?: number;
@@ -12385,7 +12829,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A conflicting state: a name already taken by a live machine (a machine parked by a failed create does not hold its name), the named subnet is `failed` or `removing`, or is `ready` with no security group at the provider (`Subnet "<name>" has no materialized security group — recreate the subnet`) (error code "PARENT_NOT_READY"; a `creating` one is admitted and the job queues behind its create), the subnet's VPC is `failed` or `deleting` (error code "VPC_NOT_ACTIVE"; a `creating` one is admitted and the job queues behind its create), the named public IP is not attachable or already attached, a job holds the public IP named in `publicIpId` (`RESOURCE_BUSY`, `Public IP <address> is busy: <verb> in progress.`, `details.heldBy` naming the job; `details.resourceType` `vpc_public_ip`), the SKU is no longer available, or the data center is currently unavailable for new resource provisioning. Nothing is written. */
+            /** @description A conflicting state: a name already taken by a live machine (a machine parked by a failed create does not hold its name), the named subnet is `failed` or `removing`, or is `ready` with no security group at the provider (`Subnet "<name>" has no materialized security group — recreate the subnet`) (error code "PARENT_NOT_READY"; a `creating` one is admitted and the job queues behind its create), the subnet's VPC is `failed` or `deleting` (error code "VPC_NOT_ACTIVE"; a `creating` one is admitted and the job queues behind its create), the named public IP is not attachable or already attached, a job holds the public IP named in `publicIpId` (`RESOURCE_BUSY`, `Public IP <address> is busy: <verb> in progress.`, `details.heldBy` naming the job; `details.resourceType` `vpc_public_ip`), the SKU is no longer available, or the data center is unavailable for new resources (error code "DATACENTER_UNAVAILABLE", `This datacenter is currently unavailable for new resource provisioning`). Nothing is written. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12583,7 +13027,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The VM's provisioning has not completed (`VM_STATE_CONFLICT`, `VM is not ready — its provisioning has not completed yet.`). A VM a job holds is not refused. */
+            /** @description The VM's provisioning has not completed (`VM_STATE_CONFLICT`, `VM is not ready — its provisioning has not completed yet.`), or the VM's data center has its console off (`CONSOLE_NOT_AVAILABLE`, `The console is not available in this data center.`). A VM a job holds is not refused. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12638,7 +13082,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`), or its state refuses the resize: it is being deleted, still provisioning or in rescue mode (`VM_STATE_CONFLICT`), or its current configuration specs are unavailable. Nothing is written. */
+            /** @description A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`), or its state refuses the resize: it is being deleted, still provisioning or in rescue mode (`VM_STATE_CONFLICT`), or its current size has no recorded CPU, RAM or disk specs (`VM_SPECS_UNAVAILABLE`). Nothing is written. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12918,6 +13362,137 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    addVirtualMachinePrivateIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the virtual machine */
+                id: string;
+                /** @description The id of the VPC interface */
+                networkInterfaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: ipv4
+                     * @description The address to add, a host address of the interface's subnet. Absent, the platform assigns one.
+                     */
+                    ipAddress?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Private IP add job created */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedVirtualMachine"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The virtual machine or its interface's VPC is not found or not visible, or the interface is not one of this machine's ("Network interface not found"). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`); the VM's provisioning has not completed (`VM_STATE_CONFLICT`, `VM is not ready — its provisioning has not completed yet.`); the interface is being attached or detached ("The interface is still changing — wait for it to finish"); it already holds ten secondaries ("Maximum secondary IPs reached (10)"); another interface on the subnet holds the named address ("That address is already in use in this subnet"); or no body named an address and the subnet has none free ("This subnet has no free address"). Nothing is written. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceBusyError"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation failure - `ipAddress` is not an IPv4 address, or the body carries another key; the interface is on an L2 segment ("Private IPs are managed on VPC interfaces only"); the named address is outside the subnet ("That address is not in this subnet (<cidr>)") or is its network, gateway or broadcast address ("That address is reserved in this subnet"). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    removeVirtualMachinePrivateIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the virtual machine */
+                id: string;
+                /** @description The id of the VPC interface */
+                networkInterfaceId: string;
+                /** @description The id of the private address, from the interface's `privateIps` */
+                privateIpId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private IP remove job created */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedVirtualMachine"];
+                };
+            };
+            /** @description The address is the interface's primary ("The primary address cannot be removed"). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The virtual machine or its interface's VPC is not found or not visible; the interface is not one of this machine's ("Network interface not found"); or the address is not one of this interface's ("Private IP not found"). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`); the VM's provisioning has not completed (`VM_STATE_CONFLICT`, `VM is not ready — its provisioning has not completed yet.`); the address carries a public IP ("This address has a public IP attached — detach it first") or a public IP operation is in flight on it ("A public IP operation is still in progress on this address — wait for it to finish"); or the interface is being attached or detached and the address is not `failed` ("The interface is still changing — wait for it to finish"). Nothing is written. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceBusyError"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation failure - a path id is not a uuid; or the interface is on an L2 segment ("Private IPs are managed on VPC interfaces only"). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     bulkDeleteVirtualMachines: {
         parameters: {
             query?: never;
@@ -13004,7 +13579,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available." or `superseded` with "This resource cannot be retried: a later job on this row supersedes it."). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
+            /** @description A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available." or `superseded` with "This resource cannot be retried: a later job on this row supersedes it."). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code "DATACENTER_UNAVAILABLE" and "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13398,7 +13973,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A job holds the VM (`RESOURCE_BUSY`, "<name> is busy: <verb> in progress.", with `details.heldBy` naming the job); or the VM cannot be rescued in its current state: its provisioning is not yet complete (no provider-side machine id); it is suspended at the provider (code `VM_STATE_CONFLICT`, details `{ status: "Stopped", verb: "rescue" }`, "The virtual machine is suspended at the provider and cannot be started, stopped or reset from the platform; contact support to have it resumed"); or the provider is still entering or exiting rescue mode. */
+            /** @description A job holds the VM (`RESOURCE_BUSY`, "<name> is busy: <verb> in progress.", with `details.heldBy` naming the job); or the VM cannot be rescued in its current state: its provisioning is not yet complete (no provider-side machine id); it is suspended at the provider (code `VM_STATE_CONFLICT`, details `{ status: "Stopped", verb: "rescue" }`, "The virtual machine is suspended at the provider and cannot be started, stopped or reset from the platform; contact support to have it resumed"); or the provider is still entering or exiting rescue mode; or the custom ISO named as the source is not ready (code `PARENT_NOT_READY`): its deployment in the VM's data center is still registering or has failed ("Image "<name>" is not ready in this data center (<state>)"), or the image itself is not staged ("Image "<name>" is not ready (<state>)"). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13651,7 +14226,7 @@ export interface operations {
                     username?: string;
                     /** @description Optional explicit platform SKU catalog code (inventory availableSkus[].skuCode). The provider offering code is also accepted. If omitted, the cheapest available SKU is auto-selected. */
                     skuCode?: string;
-                    /** @description OS image name. Defaults to ubuntu-24.04 if not specified. Available options - ubuntu-22.04, ubuntu-24.04. */
+                    /** @description OS image name, matched without regard to letter case or accents. Defaults to ubuntu-24.04 if not specified. Available options - ubuntu-22.04, ubuntu-24.04, ubuntu-server-26. */
                     imageName?: string;
                     /**
                      * Format: uuid
@@ -13699,7 +14274,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The GPU series is no longer offered: `GPU series was retired during provisioning — please retry with a different series.`; or an explicit `skuCode` names a SKU that is no longer active and available here. Inventory and capacity are answered by the create's job: a configuration no longer available parks the GPU VM `Error` with that sentence as its `failureReason`. */
+            /** @description The GPU series is no longer offered: `GPU series was retired during provisioning — please retry with a different series.`; or an explicit `skuCode` names a SKU that is no longer active and available here. Inventory and capacity are answered by the create's job: a configuration no longer available parks the GPU VM `Error` with that sentence as its `failureReason`. A data center with no enabled provider for the tenant answers error code "DATACENTER_UNAVAILABLE" with `This datacenter is currently unavailable for new resource provisioning`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14572,7 +15147,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+            /** @description Another SSH key of the tenant already has the name (`An SSH key named "<name>" already exists`), or the key is attached to a machine outside the caller's resource groups (`This SSH key is attached to machines outside your resource groups.`). Nothing is renamed. A caller who can reach every group is never refused for the second reason. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -14705,12 +15288,47 @@ export interface operations {
                     "application/json": components["schemas"]["SsoProviderResponse"];
                 };
             };
-            /** @description providerId already exists or is reserved */
+            /**
+             * @description The body is not valid, or the SSO plugin refused the configuration (its own message).
+             *     An OIDC body without all three of `authorizationEndpoint`, `tokenEndpoint` and
+             *     `jwksEndpoint` is registered by its issuer: the server fetches the discovery document
+             *     (`discoveryEndpoint`, else the issuer plus `/.well-known/openid-configuration`), and
+             *     refuses with one of:
+             *     "The identity provider's discovery document could not be fetched.";
+             *     "The identity provider's discovery document is not valid.";
+             *     "The discovery document's issuer does not match the issuer given.";
+             *     "The identity provider only accepts private_key_jwt client authentication, which is not supported.";
+             *     or, for the discovery URL or an endpoint the document names that is not public https,
+             *     "<label> must be a valid URL.", "<label> must use https.", "<label> must not embed credentials.",
+             *     "<label> resolves to a non-public address." or "<label> host could not be resolved.", where
+             *     the label is "OIDC discovery URL", "Authorization endpoint", "Token endpoint",
+             *     "JWKS endpoint" or "User info endpoint".
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description providerId already exists */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /**
+             * @description The body failed validation (`Invalid Parameters: <field>: <message>`), among them a
+             *     providerId that is a built-in account provider id in any letter case
+             *     (`providerId: providerId is reserved`).
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
             };
         };
     };
@@ -14767,8 +15385,32 @@ export interface operations {
                     "application/json": components["schemas"]["SsoProviderResponse"];
                 };
             };
+            /**
+             * @description The body is not valid, or its protocol is not the provider's. The discovery refusals of
+             *     the create can occur only when an OIDC body changes the stored `issuer` or
+             *     `discoveryEndpoint` and does not carry all three endpoints: the update then fetches the
+             *     new `discoveryEndpoint`, else the new issuer's well-known URL. An update that leaves both
+             *     unchanged fetches nothing.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not found or not owned by the calling entity */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description A user is linked to the provider and the update would change its identity:
+             *     "The issuer cannot be changed while users are linked to this provider." (OIDC) or
+             *     "The identity provider's entityID cannot be changed while users are linked to this provider." (SAML).
+             */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14825,7 +15467,7 @@ export interface operations {
                     "application/json": components["schemas"]["SamlMetadataPreviewResponse"];
                 };
             };
-            /** @description Malformed or certless metadata */
+            /** @description Malformed or certless metadata, or metadata whose sign-on Location is not an http(s) URL ("The identity provider's metadata names a sign-on address that is not an http(s) URL.") */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15098,6 +15740,16 @@ export interface operations {
                     uefi?: boolean;
                     /** @description Whether the image supports network hotplug */
                     networkHotplug?: boolean;
+                    /**
+                     * @description The controller the root disk of a VM created from the image is attached through, a VirtIO or a SATA disk; `virtio` needs the VirtIO drivers in the image. Only the image owner can change this. A change of `diskController` or `networkAdapter` starts one hardware job per ready or still-registering deployment, in every data center (shown on the jobs list); a deployment a job holds gets its job queued behind that holder, and each job applies the image's `diskController` and `networkAdapter` as they stand when it runs.
+                     * @enum {string}
+                     */
+                    diskController?: "virtio" | "sata";
+                    /**
+                     * @description The network card a VM created from the image gets, a VirtIO or an Intel e1000 card; `virtio` needs the VirtIO drivers in the image. Only the image owner can change this. A change of `diskController` or `networkAdapter` starts one hardware job per ready or still-registering deployment, in every data center (shown on the jobs list); a deployment a job holds gets its job queued behind that holder, and each job applies the image's `diskController` and `networkAdapter` as they stand when it runs.
+                     * @enum {string}
+                     */
+                    networkAdapter?: "virtio" | "e1000";
                 };
             };
         };
@@ -15249,7 +15901,7 @@ export interface operations {
                         active?: boolean;
                         config?: {
                             /** @enum {string} */
-                            type?: "cloud-init" | "none";
+                            type: "cloud-init" | "none";
                         };
                         networkHotplug?: boolean;
                     };
@@ -15374,10 +16026,15 @@ export interface operations {
                 content?: never;
             };
             /**
-             * @description Upload completed but the assembled file failed validation. Reasons
-             *     include format mismatch, invalid size, or assembly integrity issues.
-             *     Check the image state for details.
-             *     Clients should surface this to the user as "the file you uploaded was rejected" rather than treat it as an unexpected error.
+             * @description The body failed validation (`error.code` `Validation Error`, with
+             *     `error.details.issues`), or the upload was assembled and did not pass
+             *     the finish check. In the second case, when the image is `failed` with a
+             *     reason, the message is the image's `failureReason`; when that reason is
+             *     a refusal of the file's contents or size, `error.details.fileRefused` is
+             *     `true`, and the same upload sent again is refused again. For a reason
+             *     about the upload and not the file (it did not complete in time, or could
+             *     not be processed), and for an image the check left in another state,
+             *     `error.details` is `null`; check the image's state.
              */
             422: {
                 headers: {
@@ -15584,7 +16241,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFound"];
-            /** @description A job holds the deployment (`RESOURCE_BUSY`), it is not a failed deploy (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available." or `superseded` with "This resource cannot be retried: a later job on this row supersedes it."), or the image is no longer `staged`. A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
+            /** @description A job holds the deployment (`RESOURCE_BUSY`), it is not a failed deploy (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with "<name> cannot be retried: it is not a failed create." or, for a deployment parked on the format mismatch, "<name> cannot be retried: the file's contents do not match the image's format. Delete the image and upload the file again.", `no_create_job` with "This resource cannot be retried: it has no create to retry.", `workflow_unregistered` with "This resource cannot be retried: its workflow is no longer available." or `superseded` with "This resource cannot be retried: a later job on this row supersedes it."), or the image is no longer `staged`. A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code "DATACENTER_UNAVAILABLE" and "This datacenter is currently unavailable for new resource provisioning" when the tenant has no account at the data center's provider and its project pool holds no free project. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15759,8 +16416,25 @@ export interface operations {
              *     data center. Both cases return the same generic
              *     "Data center not found" body — by design, to avoid leaking
              *     whether a data center id is valid to users without access.
+             *
+             *     With `vmId`, also returned as "Virtual machine not found" when
+             *     the virtual machine does not exist, is not a standard VM, or is
+             *     not within your reach (a resource group you are not a member of).
              */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description With `vmId`, the VM's current size has no recorded CPU, RAM or
+             *     disk specs, so its resize targets cannot be listed
+             *     (`VM_SPECS_UNAVAILABLE`).
+             */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15873,7 +16547,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description Cannot assign the specified role */
+            /** @description Cannot assign the specified role (`Cannot assign this role to API key`, code `Cannot Assign This Role To API Key`): it is above your own privilege in your active tenant, grants a permission you do not hold, is a platform role and that tenant is not the root tenant, or is `partner` and that tenant is not a partner. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15940,51 +16614,31 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description API key ID to configure */
                 keyId: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Enable or disable rate limiting */
-                    rateLimitEnabled: boolean;
-                    /** @description Max requests per window */
-                    rateLimitMax?: number;
-                    /** @description Window size as stored. The unit is being settled under the rate-limiting work; until then the API accepts 1 to 86,400,000. */
-                    rateLimitWindow?: number;
-                };
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Rate limit updated successfully */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            id?: string;
-                            rateLimitEnabled?: boolean;
-                            rateLimitMax?: number;
-                            rateLimitWindow?: number;
-                        };
-                    };
-                };
-            };
             401: components["responses"]["Unauthorized"];
-            /** @description Requires `api-keys:manage` in the key's tenant. */
+            /** @description Every authenticated call: `Insufficient Permissions`, `An API key's rate limit is set by GPCN and cannot be changed here.` */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
-            404: components["responses"]["NotFound"];
-            422: components["responses"]["UnprocessableEntity"];
+            /** @description `API Key Rate Limited`: the calling key is over its hourly limit; `Retry-After` says when to try again. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getApiKeyExpirationOptions: {
@@ -16224,7 +16878,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The caller has no active entity context (`API_KEY_ENTITY_REQUIRED`) */
+            /** @description The caller has no active entity context (`Entity ID Required For API Key`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16260,7 +16914,10 @@ export interface operations {
                 entityId?: string;
                 /**
                  * @description If true, returns only roles this user can assign (respects role hierarchy).
-                 *     Users can only assign roles at or below their privilege level.
+                 *     Users can only assign roles at or below their privilege level. No platform role
+                 *     is offered on any tenant (platform roles are granted on Staff and roles,
+                 *     `PUT /platform/staff/{userId}/roles`), and `partner` only when the tenant is a
+                 *     partner.
                  */
                 assignable?: boolean;
             };
@@ -16669,7 +17326,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description Forbidden. Code `Entity Access Denied` when `entityId` names a tenant outside the caller's hierarchy (`You do not have authority to assign roles in this entity`). Otherwise code `Insufficient Permissions`: either the caller lacks role:create/role:assign-scoped for this assignment shape (entity-wide vs. group-scoped), or the role is above the caller's own tier in this tenant or does not exist (`You cannot assign a role above your own privilege level` — an unknown role name answers here, not 404, because the tier check runs first). */
+            /** @description Forbidden. Code `Entity Access Denied` when `entityId` names a tenant outside the caller's hierarchy (`You do not have authority to assign roles in this entity`). Otherwise code `Insufficient Permissions`: either the caller lacks role:create/role:assign-scoped for this assignment shape (entity-wide vs. group-scoped), or the role is a platform role, on any tenant, the root included (`Platform roles are changed on Staff and roles.`), or the role is above the caller's own tier in this tenant or does not exist, is `partner` and the tenant is not a partner, or is `partner` and the user is not a member of the tenant (`You cannot assign a role above your own privilege level` — an unknown role name answers here, not 404, because the tier check runs first). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16741,7 +17398,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description Forbidden. Code `Entity Access Denied` when `entityId` names a tenant outside the caller's hierarchy (`You do not have authority to revoke roles in this entity`). Otherwise code `Insufficient Permissions`: either the caller lacks role:delete/role:assign-scoped for this revocation shape (entity-wide vs. group-scoped), or the named role is above the caller's own tier in this tenant or does not exist (`You cannot revoke a role above your own privilege level`). */
+            /** @description Forbidden. Code `Entity Access Denied` when `entityId` names a tenant outside the caller's hierarchy (`You do not have authority to revoke roles in this entity`). Otherwise code `Insufficient Permissions`: either the caller lacks role:delete/role:assign-scoped for this revocation shape (entity-wide vs. group-scoped), or the named role is above the caller's own tier in this tenant or does not exist (`You cannot revoke a role above your own privilege level`), or the named role is a platform role and no `resourceGroupId` is named (`Platform roles are changed on Staff and roles.`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16779,7 +17436,7 @@ export interface operations {
                  * @description Filter by invite/activation status. Supports multiple values (repeated params).
                  *     Example: ?inviteStatus=pending&inviteStatus=expired
                  */
-                inviteStatus?: ("activated" | "pending" | "expired")[];
+                inviteStatus?: ("activated" | "no_access" | "pending" | "expired")[];
                 /**
                  * @description Filter for deleted users visibility:
                  *     - exclude (default): Only show active users
@@ -16826,7 +17483,9 @@ export interface operations {
                         /** @example  */
                         message: string;
                         data: components["schemas"]["UserModel"][];
-                        meta: components["schemas"]["PaginationMeta"];
+                        meta: components["schemas"]["PaginationMeta"] & {
+                            counts: components["schemas"]["UserListCounts"];
+                        };
                     };
                 };
             };
@@ -16949,7 +17608,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The caller cannot create users in the requested tenant (`You do not have permission to create users in this entity.`), cannot assign one of the requested roles because it is above their own privilege or grants a permission they do not hold (`You do not have permission to perform this action.`), or named a resource group outside that tenant (`One or more resource groups do not belong to this entity.`, code `Entity Access Denied`). */
+            /** @description The caller cannot create users in the requested tenant (`You do not have permission to create users in this entity.`), named a platform role, on any tenant (`Platform roles are changed on Staff and roles.`), cannot assign one of the requested roles because it is above their own privilege, grants a permission they do not hold, or is `partner` and the tenant is not a partner (`You do not have permission to perform this action. Please ask your administrator to validate your role assignments.`), or named a resource group outside that tenant (`One or more resource groups do not belong to this entity.`, code `Entity Access Denied`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17128,6 +17787,78 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    changeUserEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: email
+                     * @description The new address. Trimmed and lower-cased before use.
+                     */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Email address changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example true */
+                        success: boolean;
+                        /** @example  */
+                        message: string;
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: email */
+                            email: string;
+                            /** @description Present only for a user who has not activated. Whether a new invitation was requested for the new address; delivery is not confirmed. */
+                            inviteSent?: boolean;
+                        };
+                        /** @example null */
+                        meta: null | null;
+                    };
+                };
+            };
+            /** @description `Validation Error`: the new email address is the same as the current one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `SSO_MANAGED_USER`: the user signs in through single sign-on. `Email Already Exists`: another account holds the address. `EMAIL_DOMAIN_FEDERATED_ELSEWHERE`: another organization signs in with the address's domain through single sign-on. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -17226,7 +17957,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description User already activated */
+            /** @description `ALREADY_ACTIVATED`: the user has already activated, including a user who signs in through single sign-on. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17238,6 +17969,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description `SSO_MANAGED_USER`: the user has not activated, and single sign-on closes password sign-in to them, so an invitation could not be used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -17586,7 +18326,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Bulk resend invite completed (may include partial failures) */
+            /** @description Bulk resend invite completed (may include partial failures); an item for a user who has already activated, including one who signs in through single sign-on, fails with the code `ALREADY_ACTIVATED`, and one who has not activated and whom single sign-on closes password sign-in to fails with `SSO_MANAGED_USER`. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -17644,7 +18384,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description The caller lacks `role:create` (`You do not have permission to perform this action. Please ask your administrator to validate your role assignments.`), or named a platform role, on any tenant (`Platform roles are changed on Staff and roles.`), or cannot assign the role in their active tenant because it is above their own privilege, grants a permission they do not hold, or is `partner` and that tenant is not a partner (`You cannot assign a role above your own privilege level`). Code `Insufficient Permissions`; the whole batch is refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -17820,6 +18568,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The user's tenants are all deleted (`Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     signOut: {
@@ -17880,6 +18635,13 @@ export interface operations {
             };
             /** @description Invalid TOTP code or missing 2FA cookie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user's tenants are all deleted (`Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17954,6 +18716,13 @@ export interface operations {
             };
             /** @description Invalid OTP code or missing 2FA cookie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user's tenants are all deleted (`Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18148,6 +18917,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The user's tenants are all deleted (`Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getTwoFactorStatus: {
@@ -18170,20 +18946,38 @@ export interface operations {
                         success?: boolean;
                         data?: {
                             /**
-                             * @description Whether 2FA is required (always true)
+                             * @description A constant `true`; it is not read from the user
                              * @example true
                              */
-                            enabled?: boolean;
+                            enabled: boolean;
                             /**
                              * @description Whether user has set up TOTP (authenticator app)
                              * @example false
                              */
-                            hasTOTP?: boolean;
+                            hasTOTP: boolean;
                             /**
                              * @description Whether user has backup codes generated
                              * @example false
                              */
-                            hasBackupCodes?: boolean;
+                            hasBackupCodes: boolean;
+                            /**
+                             * @description Whether the user holds a password: a live password credential exists.
+                             *     A user created through SSO who never set one has none, so a route
+                             *     that asks for the current password cannot be completed. Says
+                             *     nothing about whether the password may be used; see
+                             *     `passwordSignInAllowed`.
+                             * @example true
+                             */
+                            hasPassword: boolean;
+                            /**
+                             * @description Whether password sign-in is open to the user. `false` when the user is
+                             *     SSO-managed or holds a live SSO link, unless exactly one governing
+                             *     tenant resolves and it has turned on its password fallback; while
+                             *     `false`, password sign-in and password reset are refused; independent
+                             *     of `hasPassword`.
+                             * @example true
+                             */
+                            passwordSignInAllowed: boolean;
                         };
                     };
                 };
@@ -18223,10 +19017,10 @@ export interface operations {
                             /** @example true */
                             federated: boolean;
                             /**
-                             * @description Server-derived SSO initiation URL
-                             * @example https://auth.example.com/v1/auth/sign-in/sso?providerId=my-provider
+                             * @description The provider to send to `POST /auth/sign-in/sso`
+                             * @example acme-okta
                              */
-                            redirectUrl: string;
+                            providerId: string;
                         } | {
                             /** @example false */
                             federated: boolean;
@@ -18243,6 +19037,134 @@ export interface operations {
                 content?: never;
             };
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    signInSso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The `providerId` answered by `POST /auth/sso/lookup`
+                     * @example acme-okta
+                     */
+                    providerId: string;
+                    /**
+                     * @description Where the browser is sent after sign-in; an absolute URL on a trusted origin, or a relative path, which resolves against this API's host because the callback redirects from there, so a console sends an absolute URL
+                     * @example https://console.example.com/sso/landing
+                     */
+                    callbackURL: string;
+                    /**
+                     * @description Where the browser is sent when sign-in fails, with `error` appended; an absolute URL on a trusted origin, or a relative path, which resolves against this API's host because the callback redirects from there, so a console sends an absolute URL
+                     * @example https://console.example.com/login
+                     */
+                    errorCallbackURL?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sign-in started; send the browser to `url`. For an OIDC provider the response sets the state cookie. */
+            200: {
+                headers: {
+                    /** @description The signed state cookie (OIDC) or the relay-state cookie (SAML) */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The identity provider's authorization URL (OIDC) or the SAML request URL */
+                        url: string;
+                        /** @enum {boolean} */
+                        redirect: true;
+                    };
+                };
+            };
+            /**
+             * @description `{ "code": "VALIDATION_ERROR", "message": "[body.callbackURL] ..." }` for a body the schema refuses;
+             *     `{ "message": "Invalid callbackURL: expected a string" }` (the same for errorCallbackURL and newUserCallbackURL);
+             *     `{ "message": "email, organizationSlug, domain or providerId is required" }`;
+             *     `{ "message": "Invalid OIDC configuration. Authorization URL not found." }`;
+             *     `{ "code": "<discovery code>", "message": "..." }` when the provider's stored endpoints are
+             *     incomplete and discovery fails, or an endpoint fails the address check;
+             *     for a SAML provider `{ "message": "Invalid SAML configuration" }`, `"Invalid SAML request"` or
+             *     `"additionalParams is not supported for SAML providers; ..."`; `{ "message": "Invalid SSO provider" }`.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code?: string;
+                        message?: string;
+                    };
+                };
+            };
+            /**
+             * @description `{ "code": "INVALID_CALLBACK_URL", "message": "Invalid callbackURL" }`,
+             *     `{ "code": "INVALID_ERROR_CALLBACK_URL", "message": "Invalid errorCallbackURL" }`,
+             *     `{ "code": "INVALID_NEW_USER_CALLBACK_URL", "message": "Invalid newUserCallbackURL" }`;
+             *     with a cookie, `{ "code": "MISSING_OR_NULL_ORIGIN", "message": "Missing or null Origin" }` or
+             *     `{ "code": "INVALID_ORIGIN", "message": "Invalid origin" }`, and before those, when CSRF protection
+             *     is enabled, the API's `{ "message": "CSRF validation failed: missing origin" }` or
+             *     `{ "message": "CSRF validation failed: invalid origin" }`;
+             *     the API's CORS refusal is `Access Denied`, "Origin not allowed", in the API's envelope.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code?: string;
+                        message?: string;
+                    };
+                };
+            };
+            /** @description `{ "message": "No provider found for the issuer" }`: no provider has that `providerId`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                    };
+                };
+            };
+            /** @description `Payload Too Large`, "Request payload exceeds the maximum allowed size", in the API's envelope: the body is over 5 KB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{ "message": "Too many requests. Please try again later." }`, with the header `X-Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The state could not be stored; the body is empty. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{ "code": "discovery_timeout" }` or `{ "code": "discovery_unexpected_error" }` with a message: runtime discovery failed, for a provider whose stored endpoints are incomplete. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listAuditLogEvents: {
@@ -18584,7 +19506,7 @@ export interface operations {
                      */
                     format?: "jsonl_bundle" | "pdf_summary";
                     /** @description Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter`, `occurredBefore` and `resourceGroupId` are rejected with 422: the export window sets the time range, free-text search is limited to the interactive explorer, and an export always covers the whole entity — it is gated on the entity-wide `resource-group:bypass` grant — so it cannot be narrowed to a single resource group. */
-                    filters?: Record<string, never>;
+                    filters?: components["schemas"]["AuditExportFilters"];
                 };
             };
         };
@@ -18604,7 +19526,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation error (window order, span, or unknown fields) */
+            /** @description The window falls entirely outside the retention period (`EXPORT_WINDOW_OUTSIDE_RETENTION`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18627,6 +19549,13 @@ export interface operations {
             };
             /** @description Too many export jobs already in progress for your tenant */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error (window order, span, unknown fields, or filters the format or the export refuses) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18755,8 +19684,8 @@ export interface operations {
                      * @enum {string}
                      */
                     format?: "jsonl_bundle" | "pdf_summary";
-                    /** @description Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter` and `occurredBefore` are rejected: the export window sets the time range, and free-text search is limited to the interactive explorer. */
-                    filters?: Record<string, never>;
+                    /** @description Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter`, `occurredBefore` and `resourceGroupId` are rejected with 422: the export window sets the time range, free-text search is limited to the interactive explorer, and an export always covers the whole entity, so it cannot be narrowed to a single resource group. */
+                    filters?: components["schemas"]["AuditExportFilters"];
                     /** @description Email recipients for each export. Defaults to your account email when omitted. */
                     recipients?: string[];
                 };
@@ -18775,7 +19704,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation error (missing cadence field, unknown keys, or no recipients available) */
+            /** @description No recipients were sent and the caller's account has no email on file to default to */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18791,6 +19720,13 @@ export interface operations {
             };
             /** @description Insufficient permissions (requires audit-log:manage and entity-level resource-group:bypass) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error (missing cadence field, unknown keys, or filters the format or the export refuses) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18872,8 +19808,8 @@ export interface operations {
                     dayOfMonth?: number;
                     /** @enum {string} */
                     format?: "jsonl_bundle" | "pdf_summary";
-                    /** @description Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter` and `occurredBefore` are rejected: the export window sets the time range, and free-text search is limited to the interactive explorer. */
-                    filters?: Record<string, never>;
+                    /** @description Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter`, `occurredBefore` and `resourceGroupId` are rejected with 422: the export window sets the time range, free-text search is limited to the interactive explorer, and an export always covers the whole entity, so it cannot be narrowed to a single resource group. `null` clears the stored filters; omitting the key keeps them. */
+                    filters?: components["schemas"]["AuditExportFilters"] | null;
                     recipients?: string[];
                     /** @description Whether the schedule is active. */
                     enabled?: boolean;
@@ -18893,13 +19829,6 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
             /** @description Authentication required */
             401: {
                 headers: {
@@ -18916,6 +19845,13 @@ export interface operations {
             };
             /** @description Export schedule not found or not accessible */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error (missing cadence field, unknown keys, or filters the format or the export refuses) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19024,7 +19960,7 @@ export interface operations {
                      * @description Explorer-style filters identifying which events the query matches. Accepts the explorer's filter keys — category, action, actions, outcome, actorUserId, targetType, targetId, jobId, search, privilegedOnly, dataExposureOnly — where `actions` matches any of several exact actions.
                      *     `occurredAfter` and `occurredBefore` are accepted but not used when the query drives an alert: each evaluation pass reads the window since its own watermark, so a stored time bound would either duplicate or silently suppress deliveries.
                      */
-                    filters: Record<string, never>;
+                    filters: components["schemas"]["AuditEventFilters"];
                 };
             };
         };
@@ -19040,13 +19976,6 @@ export interface operations {
                         data?: components["schemas"]["AuditSavedQuery"];
                     };
                 };
-            };
-            /** @description Validation error (missing name/filters or unknown keys) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Authentication required */
             401: {
@@ -19064,6 +19993,13 @@ export interface operations {
             };
             /** @description Saved-query quota reached (maximum 20 per tenant) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error (missing name/filters or unknown keys) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19133,7 +20069,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @description Same filter vocabulary as create. Replaces the stored set outright — a PUT omitting a previously-saved key clears it. */
-                    filters: Record<string, never>;
+                    filters: components["schemas"]["AuditEventFilters"];
                 };
             };
         };
@@ -19149,13 +20085,6 @@ export interface operations {
                         data?: components["schemas"]["AuditSavedQuery"];
                     };
                 };
-            };
-            /** @description Validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Authentication required */
             401: {
@@ -19173,6 +20102,13 @@ export interface operations {
             };
             /** @description Saved query not found or not accessible */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

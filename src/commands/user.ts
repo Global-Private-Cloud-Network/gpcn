@@ -114,7 +114,7 @@ export function registerUser(program: Command): void {
     .command('list')
     .description('List users, filtered by role, resource group, invitation status, or whether they are deleted')
     .option('--search <query>', 'Search name and email')
-    .option('--invite-status <status>', 'activated, pending or expired (repeatable)', collectList, [])
+    .option('--invite-status <status>', 'activated, no_access, pending or expired (repeatable)', collectList, [])
     .option('--role <role>', 'Only users holding this role')
     .option('--no-role', 'Only users holding no role')
     .option('--resource-group <group>', 'Only users in this resource group')
@@ -151,8 +151,6 @@ export function registerUser(program: Command): void {
         const resourceGroupId =
           typeof opts.resourceGroup === 'string' ? await resolveResourceGroupId(opts.resourceGroup) : undefined;
 
-        // Flat query keys again — this endpoint takes neither the nested
-        // `filter[...]` of the resource endpoints nor a single filter object.
         const params: ListParams = {
           search: opts.search,
           sort: opts.sort,

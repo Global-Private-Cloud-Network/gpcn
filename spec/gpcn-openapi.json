@@ -3,7 +3,7 @@
   "info": {
     "title": "Global Private Cloud Network™ (GPCN™) API",
     "version": "1.9.7",
-    "description": "## Quick Start\n1. Click **Authorize** (top right)\n2. Enter your API key: `gpcn_your_key_here`\n3. Click **Authorize**, then **Close**\n4. Try any endpoint!\n\n## Authentication\n\n**API Key** (required for Swagger UI and programmatic access)\n```\nX-API-Key: gpcn_abc123...\n```\n\nCreate and manage API keys in the GPCN Portal under **Settings → API Keys**, or via the `/auth/api-keys/me` endpoints if you have an existing session.\n\nAPI keys support:\n- Role-based permissions (inherit your role or scoped permissions)\n- Rate limiting (configurable per key)\n- Optional expiration\n\n> **Note:** Browser-based applications use session cookies via `/auth/sign-in/email`. This is not available in Swagger UI.\n\n## Response Format\n```json\n{\n  \"success\": true,\n  \"message\": \"\",\n  \"data\": { ... },\n  \"meta\": { \"total\": 100, \"page\": 1, \"pageSize\": 10, ... }\n}\n```\n\n## Query Parameters\n\n| Parameter | Example | Description |\n|-----------|---------|-------------|\n| `page` | `?page=2` | Page number (1-indexed) |\n| `limit` | `?limit=25` | Items per page (max 100) |\n| `sort` | `?sort=createdAt:desc` | Sort by field and direction |\n| `search` | `?search=prod` | Search across relevant fields |\n\n## Error Codes\n| Code | Description |\n|------|-------------|\n| 400 | Bad Request |\n| 401 | Unauthorized - authentication required |\n| 403 | Forbidden - insufficient permissions |\n| 404 | Not Found |\n| 409 | Conflict - duplicate resource |\n| 422 | Unprocessable Entity - request validation failed |\n| 500 | Internal Server Error |\n\n## Versioning\nThe API uses URL path versioning (`/v1/`). Breaking changes will increment the version number. Non-breaking additions (new endpoints, optional fields) may be added without version change.\n\n## Rate Limits\nAPI keys are subject to rate limiting:\n- Default: 1000 requests per minute\n- Custom limits can be configured per API key\n- Rate limit headers are returned with each response:\n  - `RateLimit-Limit`: Maximum requests per window\n  - `RateLimit-Remaining`: Requests remaining in current window\n  - `RateLimit-Reset`: Unix timestamp (seconds) when the window resets\n- When rate limited, you'll receive a 429 status code with a `Retry-After` header (seconds until the window resets)\n\n## Async Operations\nOperations that take time (creating, resizing or deleting a VM, a volume, a VPC and the like) answer 202 Accepted with the job doing the work and, where the operation acts on one, the resource as its detail read returns it. A job carries more fields than shown here:\n```json\n{\n  \"success\": true,\n  \"data\": {\n    \"job\": {\n      \"id\": \"550e8400-e29b-41d4-a716-446655440000\",\n      \"stage\": \"queued\",\n      \"progress\": 0,\n      \"outcome\": null\n    },\n    \"resource\": { \"id\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\" }\n  }\n}\n```\nA request that starts one job per resource (a VM or GPU VM create, a bulk delete or detach) answers `data.jobs`: one such entry per resource, in request order.\n\nRead a job with `GET /resource/jobs/{id}`, or up to 100 at once with `POST /resource/jobs`. A job is finished when its `outcome` is no longer null: `succeeded`, `failed`, `cancelled` or `abandoned`. `progress` runs from 0 to 100, and `failureReason`, when set, says why a job did not succeed.\n\n## Tenant Context\nMost endpoints operate within a tenant context:\n- Defaults to your primary tenant if not specified\n- Use `entityId` query parameter to target a specific tenant\n- Cross-tenant access requires hierarchy permissions (parent can access child tenants)",
+    "description": "## Quick Start\n1. Click **Authorize** (top right)\n2. Enter your API key: `gpcn_your_key_here`\n3. Click **Authorize**, then **Close**\n4. Try any endpoint!\n\n## Authentication\n\n**API Key** (required for Swagger UI and programmatic access)\n```\nX-API-Key: gpcn_abc123...\n```\n\nSend a key in `X-API-Key` or as `Authorization: Bearer <key>`; every listed native `/v1/auth` route, the public ones (sign-in, `/ok`) included, answers 401 to a key in either header, so a client that sends a key header on every request must not call them.\n\nCreate and manage API keys in the GPCN Portal under **Settings → API Keys**, or via the `/auth/api-keys/me` endpoints if you have an existing session.\n\nAPI keys support:\n- Role-based permissions (inherit your role or scoped permissions)\n- A rate limit of 10,000 requests per hour per key (see Rate Limits)\n- Optional expiration\n\n> **Note:** Browser-based applications use session cookies via `/auth/sign-in/email`. This is not available in Swagger UI.\n\n## Response Format\n```json\n{\n  \"success\": true,\n  \"message\": \"\",\n  \"data\": { ... },\n  \"meta\": { \"total\": 100, \"page\": 1, \"pageSize\": 10, ... }\n}\n```\n\n## Query Parameters\n\n| Parameter | Example | Description |\n|-----------|---------|-------------|\n| `page` | `?page=2` | Page number (1-indexed) |\n| `limit` | `?limit=25` | Items per page (max 100) |\n| `sort` | `?sort=createdAt:desc` | Sort by field and direction |\n| `search` | `?search=prod` | Search across relevant fields |\n\n## Error Codes\n| Code | Description |\n|------|-------------|\n| 400 | Bad Request |\n| 401 | Unauthorized - authentication required |\n| 403 | Forbidden - insufficient permissions |\n| 404 | Not Found |\n| 409 | Conflict - duplicate resource |\n| 422 | Unprocessable Entity - request validation failed |\n| 429 | Too Many Requests - the API key is over its hourly rate limit |\n| 500 | Internal Server Error |\n\n## Versioning\nThe API uses URL path versioning (`/v1/`). Breaking changes will increment the version number. Non-breaking additions (new endpoints, optional fields) may be added without version change.\n\n## Rate Limits\nEach API key may make 10,000 requests per hour, counted in a fixed window of 3,600 seconds that opens with the key's first request after its previous window ended. GPCN sets a key's limit; a tenant cannot change it.\n- Every response to a counted API-key request carries the three headers below. None are sent in read-only mode, or when the API could not take the count or read the window back after it; that can happen on an allowed answer as well as on a 429, so treat a missing header as unknown, not as unlimited:\n  - `RateLimit-Limit`: the requests the key may make in its window\n  - `RateLimit-Remaining`: the requests left in the current window\n  - `RateLimit-Reset`: the Unix time, in seconds, at which the window ends\n- A request over the limit answers 429 with the code `API Key Rate Limited`, the message `API key rate limit exceeded. Try again in <n> seconds.` and a `Retry-After` header holding the whole seconds until the window ends. When the API could not read the window back, or found the window ending just as it refused, `Retry-After` is `1` (the message says `1 second`): wait that long and try again.\n- Three routes keep a limiter of their own: `POST /v1/order/tenant`, `GET /v1/platform/exchange-rates/live` and `POST /v1/platform/intercom/sync/trigger`. An answer that limiter reaches carries its `RateLimit-*` headers in place of the key's; the key's own 429, and a refusal ahead of that limiter (a permission refusal, for one), carry the key's.\n\n## Async Operations\nOperations that take time (creating, resizing or deleting a VM, a volume, a VPC and the like) answer 202 Accepted with the job doing the work and, where the operation acts on one, the resource as its detail read returns it. A job carries more fields than shown here:\n```json\n{\n  \"success\": true,\n  \"data\": {\n    \"job\": {\n      \"id\": \"550e8400-e29b-41d4-a716-446655440000\",\n      \"stage\": \"queued\",\n      \"progress\": 0,\n      \"outcome\": null\n    },\n    \"resource\": { \"id\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\" }\n  }\n}\n```\nA request that starts one job per resource (a VM or GPU VM create, a bulk delete or detach) answers `data.jobs`: one such entry per resource, in request order.\n\nRead a job with `GET /resource/jobs/{id}`, or up to 100 at once with `POST /resource/jobs`. A job is finished when its `outcome` is no longer null: `succeeded`, `failed`, `cancelled` or `abandoned`. `progress` runs from 0 to 100, and `failureReason`, when set, says why a job did not succeed.\n\n## Tenant Context\nMost endpoints operate within a tenant context:\n- Defaults to your primary tenant if not specified\n- Use `entityId` query parameter to target a specific tenant\n- Cross-tenant access requires hierarchy permissions (parent can access child tenants)",
     "contact": {
       "name": "GPCN Support",
       "email": "support@gpcn.com"
@@ -146,7 +146,9 @@
           "reboot",
           "upgrade",
           "deploy",
-          "undeploy"
+          "undeploy",
+          "add_private_ip",
+          "remove_private_ip"
         ]
       },
       "WorkflowName": {
@@ -179,6 +181,7 @@
           "vpc_vpn_connection",
           "vpc_vpn_appliance",
           "vpc_vpn_gateway",
+          "provider_account",
           "provider_tenancy",
           "datacenter_tenancy",
           "vpc_public_ip_acquire"
@@ -199,7 +202,8 @@
           "l2_segment",
           "vpc_vpn_connection",
           "vpc_vpn_appliance",
-          "vpc_vpn_gateway"
+          "vpc_vpn_gateway",
+          "provider_account"
         ]
       },
       "TenantJobResourceType": {
@@ -2682,7 +2686,7 @@
       },
       "NetworkInterfaceModel": {
         "type": "object",
-        "description": "A VM network interface. `world` is the discriminator: exactly one linkage is live per row (`chk_vm_interfaces_one_linkage`), so the identity fields of the other world are null. A `vpc` row carries vpcSubnetId/subnetName/vpcId/vpcName and cidrBlock (the subnet's); an `l2` row carries only l2SegmentId/l2SegmentName — a segment has no address or subnet to report.",
+        "description": "A VM network interface. `world` is the discriminator: exactly one linkage is live per row (`chk_vm_interfaces_one_linkage`), so the identity fields of the other world are null. A `vpc` row carries vpcSubnetId/subnetName/nsgId/nsgName/vpcId/vpcName and cidrBlock (the subnet's); an `l2` row carries only l2SegmentId/l2SegmentName — a segment has no address or subnet to report.",
         "properties": {
           "id": {
             "type": "string",
@@ -2733,7 +2737,7 @@
               "string",
               "null"
             ],
-            "description": "The id of the elastic public IP bound to this interface (the public IP list names the same interface as its `interfaceId`), or of the address an operation in flight concerns on it (an attach binding it, a detach or release unbinding it); null when neither."
+            "description": "The id of the elastic public IP bound to this interface's primary private address, or of the one an operation in flight concerns on that address (an attach binding it, a detach or release unbinding it); null when neither. A public IP on another private address of the interface is served on that address's entry of `privateIps`, not in this field."
           },
           "publicIpOperationState": {
             "type": "string",
@@ -2751,7 +2755,88 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The interface's primary private address; null on an L2 interface."
+          },
+          "privateIps": {
+            "type": "array",
+            "description": "Every private address of the interface, the primary first, then the secondaries by address in numeric order, each with the public IP on it. Empty on an L2 interface. The scalar `privateIp`, `publicIp`, `publicIpId` and `publicIpOperationState` keep their meaning: the primary address and the public IP on it.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "ipAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Null only on the primary of an interface the provider has not answered yet."
+                },
+                "isPrimary": {
+                  "type": "boolean"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "adding",
+                    "ready",
+                    "failed",
+                    "removing"
+                  ],
+                  "description": "`adding` from an add's 202 until its job ends (a failed or cancelled add removes the address, or leaves it `failed` when that removal does not complete), `removing` from a remove's 202 until its job ends, `failed` when an add or a remove did not complete (`failureReason` says why; remove the address to reconcile), `ready` otherwise. A primary is always `ready`."
+                },
+                "failureReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "publicIp": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The public IP bound to this address, else the one an operation in flight concerns on it; null when neither."
+                },
+                "publicIpId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "publicIpOperationState": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    "attaching",
+                    "attached",
+                    "detaching",
+                    "releasing",
+                    null
+                  ],
+                  "description": "That public IP's operation in flight, `attached` when it is bound with nothing in flight; null when there is no public IP."
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "ipAddress",
+                "isPrimary",
+                "state",
+                "failureReason",
+                "publicIp",
+                "publicIpId",
+                "publicIpOperationState",
+                "createdAt"
+              ]
+            }
           },
           "world": {
             "type": "string",
@@ -2782,6 +2867,21 @@
               "null"
             ],
             "description": "Live when `world` is `vpc`."
+          },
+          "nsgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The security group bound to the interface's subnet, whose rules filter every private address on the interface. Live when `world` is `vpc`."
+          },
+          "nsgName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That security group's display name."
           },
           "vpcId": {
             "type": [
@@ -2821,6 +2921,7 @@
           "operationState",
           "operationError",
           "publicIpOperationState",
+          "privateIps",
           "world"
         ],
         "example": {
@@ -2834,10 +2935,36 @@
           "publicIpId": "550e8400-e29b-41d4-a716-446655440050",
           "publicIpOperationState": "attached",
           "privateIp": "10.0.1.15",
+          "privateIps": [
+            {
+              "id": "550e8400-e29b-41d4-a716-446655440080",
+              "ipAddress": "10.0.1.15",
+              "isPrimary": true,
+              "state": "ready",
+              "failureReason": null,
+              "publicIp": "203.0.113.42",
+              "publicIpId": "550e8400-e29b-41d4-a716-446655440050",
+              "publicIpOperationState": "attached",
+              "createdAt": "2026-12-14T12:00:00.000Z"
+            },
+            {
+              "id": "550e8400-e29b-41d4-a716-446655440081",
+              "ipAddress": "10.0.1.27",
+              "isPrimary": false,
+              "state": "ready",
+              "failureReason": null,
+              "publicIp": null,
+              "publicIpId": null,
+              "publicIpOperationState": null,
+              "createdAt": "2026-12-14T12:05:00.000Z"
+            }
+          ],
           "world": "vpc",
           "cidrBlock": "10.0.1.0/24",
           "vpcSubnetId": "550e8400-e29b-41d4-a716-446655440060",
           "subnetName": "app-tier",
+          "nsgId": "550e8400-e29b-41d4-a716-446655440080",
+          "nsgName": "app-tier-sg",
           "vpcId": "550e8400-e29b-41d4-a716-446655440070",
           "vpcName": "Production VPC",
           "l2SegmentId": null,
@@ -3527,7 +3654,7 @@
           "failureReason": {
             "type": "string",
             "nullable": true,
-            "description": "Why a parked delete left the image `deleting`: the delete failed or was abandoned; DELETE the image again to retry. Null otherwise."
+            "description": "Why the image is `failed`: why its upload was refused or did not complete; or why a parked delete left it `deleting`: the delete failed or was abandoned; DELETE the image again to retry. Null otherwise, and on a `failed` image whose reason was not kept."
           },
           "createdAt": {
             "type": "string",
@@ -3611,6 +3738,26 @@
           "networkHotplug": {
             "type": "boolean",
             "description": "Whether VMs created from this image support network hotplug"
+          },
+          "diskController": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "virtio",
+              "sata",
+              null
+            ],
+            "description": "The controller the root disk of a VM created from this image is attached through: `virtio` gives a VirtIO disk, `sata` a SATA disk. `virtio` needs the VirtIO drivers in the image. Null when the image was made before the setting existed; its VMs get the data center's default. A change applies to VMs created after it."
+          },
+          "networkAdapter": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "virtio",
+              "e1000",
+              null
+            ],
+            "description": "The network card a VM created from this image gets: `virtio` gives a VirtIO card, `e1000` an Intel e1000 card. `virtio` needs the VirtIO drivers in the image. Null when the image was made before the setting existed; its VMs get the data center's default. A change applies to VMs created after it."
           },
           "username": {
             "type": "string",
@@ -3705,7 +3852,7 @@
           "failureReason": {
             "type": "string",
             "nullable": true,
-            "description": "Why a parked delete left the image `deleting`: the delete failed or was abandoned; DELETE the image again to retry. Null otherwise."
+            "description": "Why the image is `failed`: why its upload was refused or did not complete; or why a parked delete left it `deleting`: the delete failed or was abandoned; DELETE the image again to retry. Null otherwise, and on a `failed` image whose reason was not kept."
           }
         },
         "required": [
@@ -3716,6 +3863,8 @@
           "state",
           "deployable",
           "uefi",
+          "diskController",
+          "networkAdapter",
           "config",
           "hasFirstBootScript",
           "hasUserData",
@@ -3733,6 +3882,8 @@
           "imageType": "template",
           "uefi": true,
           "networkHotplug": true,
+          "diskController": "virtio",
+          "networkAdapter": "virtio",
           "username": "admin",
           "config": {
             "type": "cloud-init",
@@ -3904,20 +4055,6 @@
           "deviceName": {
             "type": "string",
             "nullable": true
-          },
-          "project": {
-            "type": "object",
-            "description": "Project information",
-            "properties": {
-              "id": {
-                "type": "integer",
-                "nullable": true,
-                "description": "Null until the volume's create has bound the tenant's project."
-              },
-              "name": {
-                "type": "string"
-              }
-            }
           },
           "resourceGroupId": {
             "type": "string",
@@ -4286,6 +4423,11 @@
             "type": "string",
             "nullable": true,
             "description": "The address the subnet assigned this port. Null until the provider port exists — a reservation is listed before it has one.\n"
+          },
+          "privateIpCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many private address entries the interface has: its primary and its secondaries, in any state, a removed address not counted. `privateIp` is the primary. A reservation counts 1 while `privateIp` is still null: its primary entry exists before the provider has answered an address.\n"
           },
           "networkInterface": {
             "type": "integer",
@@ -4911,7 +5053,19 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "The network interface the address is bound to — the binding itself. Null on a held address.\n"
+            "description": "The network interface the bound private address is on. Null on a held address. An interface with several private addresses can be named by several public IPs.\n"
+          },
+          "privateIpId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The private address of that interface the public IP answers on — the binding itself. Null on a held address.\n"
+          },
+          "privateIp": {
+            "type": "string",
+            "nullable": true,
+            "example": "10.0.1.25",
+            "description": "That private address. Null on a held address, and while a VM create's public IP waits for the machine's first address."
           },
           "operationState": {
             "type": "string",
@@ -4922,7 +5076,7 @@
               "releasing",
               null
             ],
-            "description": "The attach, detach or release of a bound address in flight on the address, from its 202 until its job ends; null when none. Beside the binding, never instead of it: `interfaceId` changes only when the job's own step writes it. A release of a held address sets none. Always present.\n"
+            "description": "The attach, detach or release of a bound address in flight on the address, from its 202 until its job ends; null when none. Beside the binding, never instead of it: `privateIpId` changes only when the job's own step writes it. A release of a held address sets none. Always present.\n"
           },
           "virtualMachineId": {
             "type": "string",
@@ -5206,6 +5360,10 @@
               "country"
             ]
           },
+          "consoleEnabled": {
+            "type": "boolean",
+            "description": "The data center's console setting (`datacenters.console_enabled`), as the detail's `consoleEnabled` reads it."
+          },
           "imageName": {
             "type": "string",
             "example": "Ubuntu 24.04"
@@ -5254,6 +5412,7 @@
           "updatedAt",
           "configuration",
           "datacenter",
+          "consoleEnabled",
           "resourceGroupId",
           "resourceGroupName",
           "heldBy"
@@ -5283,6 +5442,7 @@
             "countryAbbr": "US",
             "country": "United States"
           },
+          "consoleEnabled": true,
           "imageName": "Ubuntu 24.04",
           "primaryPrivateIp": "10.0.1.5",
           "primaryPublicIp": "203.0.113.45",
@@ -5788,6 +5948,10 @@
               }
             }
           },
+          "imageName": {
+            "type": "string",
+            "description": "The image name read from the catalog when the create was requested, in the catalog's spelling (for example `ubuntu-22.04`). A create's `imageName` is matched without regard to letter case or accents, so this may differ in spelling from what the create sent. Stored on the VM and returned as it is; an older GPU VM may return `massed-compute-default`."
+          },
           "resourceGroupId": {
             "type": "string",
             "format": "uuid"
@@ -5818,6 +5982,7 @@
           "updatedAt",
           "configuration",
           "datacenter",
+          "imageName",
           "resourceGroupId",
           "resourceGroupName",
           "failureReason",
@@ -5940,7 +6105,11 @@
           },
           "image": {
             "type": "string",
-            "description": "OS image name"
+            "description": "The image's display name."
+          },
+          "imageName": {
+            "type": "string",
+            "description": "The image name read from the catalog when the create was requested, in the catalog's spelling (for example `ubuntu-22.04`). A create's `imageName` is matched without regard to letter case or accents, so this may differ in spelling from what the create sent. Stored on the VM and returned as it is; an older GPU VM may return `massed-compute-default`."
           },
           "username": {
             "type": "string",
@@ -5996,6 +6165,7 @@
           "updatedAt",
           "configuration",
           "datacenter",
+          "imageName",
           "username",
           "sshKeyId",
           "sshKeyName",
@@ -6336,7 +6506,7 @@
           },
           "providerId": {
             "type": "string",
-            "description": "Unique, URL-safe identifier for this provider"
+            "description": "Unique, URL-safe identifier for this provider. A built-in account provider id (credential, email-otp, magic-link, phone-number, anonymous or siwe), in any letter case, is refused with 422 \"providerId is reserved\"."
           },
           "issuer": {
             "type": "string",
@@ -6344,7 +6514,8 @@
             "description": "OIDC issuer URL, or the IdP entityID for SAML"
           },
           "domain": {
-            "type": "string"
+            "type": "string",
+            "description": "One host name with at least one dot, such as `example.com`; a list, a URL or a trailing dot is refused with 422. Stored trimmed and in lower case."
           },
           "label": {
             "type": "string"
@@ -6380,7 +6551,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "OIDC only. The scopes requested at sign-in; `openid`, `email` and `profile` when omitted."
           },
           "idpMetadataXml": {
             "type": "string",
@@ -6446,7 +6618,8 @@
             "format": "uri"
           },
           "domain": {
-            "type": "string"
+            "type": "string",
+            "description": "One host name with at least one dot, such as `example.com`; a list, a URL or a trailing dot is refused with 422. Stored trimmed and in lower case."
           },
           "label": {
             "type": "string"
@@ -6700,8 +6873,17 @@
           "filename": {
             "type": "string",
             "maxLength": 512,
-            "description": "Original filename. The extension drives format inference:\n`.qcow2` → qcow2, `.raw`/`.img` → raw, `.iso` → iso. Unknown\nextensions are rejected with 400.\n",
+            "description": "Original filename. When no `format` is sent, the extension\ndecides the format: `.qcow2` → qcow2, `.raw`/`.img` → raw,\n`.iso` → iso; an unknown extension is then rejected with 400.\n",
             "example": "ubuntu-2404.qcow2"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "qcow2",
+              "raw",
+              "iso"
+            ],
+            "description": "The file's real format. Sent, it wins over the filename's\nextension and decides the stored object's name; omitted, the\nextension decides. A QCOW2 file named `.img` must be sent with\n`format: qcow2`.\n"
           },
           "contentLength": {
             "type": "integer",
@@ -6711,6 +6893,24 @@
             "type": "boolean",
             "default": true,
             "description": "Firmware: `true` = UEFI with secure boot, `false` = legacy BIOS.\nOptional — defaults to `true` when omitted. The image owner can\nchange it later via PATCH.\n"
+          },
+          "diskController": {
+            "type": "string",
+            "enum": [
+              "virtio",
+              "sata"
+            ],
+            "default": "virtio",
+            "description": "The controller the root disk of a VM created from the image is\nattached through, a VirtIO or a SATA disk; `virtio` needs the\nVirtIO drivers in the image.\n"
+          },
+          "networkAdapter": {
+            "type": "string",
+            "enum": [
+              "virtio",
+              "e1000"
+            ],
+            "default": "virtio",
+            "description": "The network card a VM created from the image gets, a VirtIO or\nan Intel e1000 card; `virtio` needs the VirtIO drivers in the\nimage.\n"
           },
           "networkHotplug": {
             "type": "boolean",
@@ -6990,7 +7190,7 @@
               "ready",
               "failed"
             ],
-            "description": "- `registering`: the image is being transferred to the datacenter. VM creation from it is not yet possible.\n- `ready`: the image is available at the datacenter. VMs can be created from it.\n- `failed`: the image could not be made available, or the deployment's removal failed\n  (`failureReason` says which). Retry a failed deploy through\n  `POST .../deployments/{datacenterId}/retry`, or delete the deployment.\n"
+            "description": "- `registering`: the image is being transferred to the datacenter. VM creation from it is not yet possible.\n- `ready`: the image is available at the datacenter. VMs can be created from it.\n- `failed`: the image could not be made available, or the deployment's removal failed\n  (`failureReason` says which). Retry a failed deploy through\n  `POST .../deployments/{datacenterId}/retry`, or delete the deployment.\n  A deployment whose `failureReason` is \"The provider rejected the image because the file's contents do not match its format. Delete the image and upload the file again.\"\n  is not retried: the retry answers `RESOURCE_NOT_RETRYABLE` with `details.reason`\n  `not_parked`; delete the image and upload the file again.\n"
           },
           "stateChangedAt": {
             "type": "string",
@@ -7003,7 +7203,7 @@
             "description": "Why the deployment is `failed`. Null otherwise."
           },
           "heldBy": {
-            "description": "The job holding the deployment — its deploy, which holds it for the whole registration, its removal, or the image's delete — while that job has not ended (a queued job included), or a firmware update from the moment its step takes the row until the job ends (a queued firmware job is not yet a holder); null when none does.\n",
+            "description": "The job holding the deployment — its deploy, which holds it for the whole registration, its removal, or the image's delete — while that job has not ended (a queued job included), or a firmware or hardware update from the moment its step takes the row until the job ends (a queued firmware or hardware job is not yet a holder); null when none does.\n",
             "nullable": true,
             "allOf": [
               {
@@ -7176,17 +7376,17 @@
           },
           "rateLimitEnabled": {
             "type": "boolean",
-            "description": "Whether rate limiting is enabled"
+            "description": "Every key is rate limited whatever this holds; the stored flag is kept for compatibility"
           },
           "rateLimitMax": {
             "type": "integer",
             "nullable": true,
-            "description": "Maximum requests per window"
+            "description": "Requests the key may make in one window (10,000 unless GPCN set another); null reads as 10,000"
           },
           "rateLimitWindow": {
             "type": "integer",
             "nullable": true,
-            "description": "Rate limit window as stored; the unit is being settled under the rate-limiting work"
+            "description": "The rate-limit window in seconds (3,600 unless GPCN set another); null reads as 3,600"
           },
           "userId": {
             "type": "string",
@@ -7380,16 +7580,21 @@
             "type": "string",
             "enum": [
               "activated",
+              "no_access",
               "pending",
               "expired"
             ],
-            "description": "User activation status: activated (account active), pending (awaiting activation), expired (invite token expired)"
+            "description": "User activation status: activated (Active: has activated and can sign in now), no_access (has activated, and neither a usable password nor a usable single sign-on link lets them in today), pending (has not activated; the invitation is live), expired (has not activated; the invitation has expired). A user who has activated holds a password, a verified email or a link to an identity provider, or is a legacy user."
           },
           "inviteExpiresAt": {
             "type": "string",
             "format": "date-time",
             "nullable": true,
             "description": "When the invite token expires. Only set when inviteStatus is \"pending\"."
+          },
+          "passwordSignInAllowed": {
+            "type": "boolean",
+            "description": "Whether password sign-in is open to the user. `false` when the user is\nSSO-managed or holds a live SSO link, unless exactly one governing\ntenant resolves and it has turned on its password fallback; while\n`false`, password sign-in and password reset are refused. It does not say\nwhether the user has a password: a user who has not set one yet (a pending\ninvitation) reads `true`.\n"
           }
         },
         "required": [
@@ -7401,7 +7606,8 @@
           "lastLoginAt",
           "resourceGroups",
           "roles",
-          "inviteStatus"
+          "inviteStatus",
+          "passwordSignInAllowed"
         ],
         "example": {
           "id": "550e8400-e29b-41d4-a716-446655440000",
@@ -7449,7 +7655,41 @@
             }
           ],
           "inviteStatus": "activated",
-          "inviteExpiresAt": null
+          "inviteExpiresAt": null,
+          "passwordSignInAllowed": true
+        }
+      },
+      "UserListCounts": {
+        "type": "object",
+        "description": "User figures for the tenant the list reads, for summary cards: the filters, search, sort and page leave them unchanged. The four status counts do not partition the tenant's users: a user removed from this tenant whose account lives on is in none.\n",
+        "required": [
+          "active",
+          "noAccess",
+          "invited",
+          "deleted",
+          "signedInLast7Days"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "description": "Users who have activated their account and can sign in now (Active), as `inviteStatus=activated` lists them."
+          },
+          "noAccess": {
+            "type": "integer",
+            "description": "Users who have activated their account and cannot sign in now (No access), as `inviteStatus=no_access` lists them."
+          },
+          "invited": {
+            "type": "integer",
+            "description": "Users invited and not yet activated, Pending or Expired, as `inviteStatus=pending&inviteStatus=expired` lists them."
+          },
+          "deleted": {
+            "type": "integer",
+            "description": "Deleted users, as `deletedFilter=only` lists them."
+          },
+          "signedInLast7Days": {
+            "type": "integer",
+            "description": "Users of the tenant, not deleted, who signed in during the last seven days."
+          }
         }
       },
       "UserListResourceGroupInfo": {
@@ -7599,16 +7839,21 @@
             "type": "string",
             "enum": [
               "activated",
+              "no_access",
               "pending",
               "expired"
             ],
-            "description": "User activation status: activated (account active), pending (awaiting activation), expired (invite token expired)"
+            "description": "User activation status: activated (Active: has activated and can sign in now), no_access (has activated, and neither a usable password nor a usable single sign-on link lets them in today), pending (has not activated; the invitation is live), expired (has not activated; the invitation has expired). A user who has activated holds a password, a verified email or a link to an identity provider, or is a legacy user."
           },
           "inviteExpiresAt": {
             "type": "string",
             "format": "date-time",
             "nullable": true,
             "description": "When the invite token expires. Only set when inviteStatus is \"pending\"."
+          },
+          "passwordSignInAllowed": {
+            "type": "boolean",
+            "description": "Whether password sign-in is open to the user. `false` when the user is\nSSO-managed or holds a live SSO link, unless exactly one governing\ntenant resolves and it has turned on its password fallback; while\n`false`, password sign-in and password reset are refused. It does not say\nwhether the user has a password: a user who has not set one yet (a pending\ninvitation) reads `true`.\n"
           },
           "lastLoginAt": {
             "type": "string",
@@ -7639,6 +7884,7 @@
           "createdAt",
           "updatedAt",
           "inviteStatus",
+          "passwordSignInAllowed",
           "resourceGroups",
           "roles"
         ],
@@ -7651,7 +7897,8 @@
           "updatedAt": "2026-01-20T14:30:00.000Z",
           "deletedAt": null,
           "inviteStatus": "activated",
-          "inviteExpiresAt": null
+          "inviteExpiresAt": null,
+          "passwordSignInAllowed": true
         }
       },
       "AuthUser": {
@@ -7699,7 +7946,7 @@
           },
           "mfaVerified": {
             "type": "boolean",
-            "description": "False on an otherwise-valid session means an SSO MFA re-challenge is pending — the session authenticates but non-MFA routes return 403 until TOTP/OTP clears it. Clients should route to the MFA step in that case.\n"
+            "description": "Always true for an authenticated caller. It once marked a session still owing a second factor; no session does now. A password sign-in by a user with the second-factor flag issues a session only after that factor, or on a device that user has trusted, and an SSO sign-in's second factor is the identity provider's.\n"
           }
         }
       },
@@ -7827,7 +8074,7 @@
       },
       "AuthGrants": {
         "type": "object",
-        "description": "The grants enforcement will apply to requests made with this credential. `source` is `api_key_role` when the key is scoped to a role — only that role is checked — and `user_roles` for a session or a key that inherits its owner's assignments.\n",
+        "description": "The grants enforcement will apply to requests made with this credential. `source` is `api_key_role` when the key is scoped to a role — its permissions are cut to those both the role and the key's owner hold in the acting tenant, a permission the owner covers (such as `role:assign-scoped` through `role:create`) included — and `user_roles` for a session or a key that inherits its owner's assignments.\n",
         "properties": {
           "source": {
             "type": "string",
@@ -7851,7 +8098,7 @@
           },
           "permissions": {
             "type": "array",
-            "description": "Union across roles, sorted and deduplicated, except that a role assigned inside a resource group contributes no management permission (role, resource-group and user writes, the resource-group bypass, `api-keys:manage`, every `sso` verb, `entity:update`, entity-note, tag, address and contact writes, `audit-log:manage`, `entity:hierarchy`, `audit-log:hierarchy`, and every platform-reserved permission, such as each admin center area's `platform-<area>:*`): no gate credits one from a group-scoped assignment. Each entry in `roles` still lists its role's permissions in full. Describes what `requirePermission`-gated routes will allow; routes that also apply entity scoping (`checkEntityScopedPermission`) intersect these with the acting user's entity-scoped grant for the tenant, which is not represented here. A role's scope records the assignment the grant came from, not a map of where enforcement will honour it: enforcement also reaches descendant entities, and varies by check.\n",
+            "description": "Union across roles, sorted and deduplicated, except that a role assigned inside a resource group contributes no management permission (role, resource-group and user writes, the resource-group bypass, `api-keys:manage`, every `sso` verb, `entity:update`, entity-note, tag, address and contact writes, `audit-log:manage`, `entity:hierarchy`, `audit-log:hierarchy`, and every platform-reserved permission, such as each admin center area's `platform-<area>:*`): no gate credits one from a group-scoped assignment. Each entry in `roles` still lists its role's permissions in full. Only the assignments that count in the acting tenant under `can`, the check the route gates make there, are listed; a role's scope records the assignment the grant came from.\n",
             "items": {
               "type": "string"
             },
@@ -7867,6 +8114,179 @@
           "roles",
           "permissions"
         ]
+      },
+      "AuditEventFilters": {
+        "type": "object",
+        "description": "The explorer filter keys a saved query's body accepts. Every key is optional; a key not listed here is dropped. `privilegedOnly` and `dataExposureOnly` are sent as the strings `true` and `false`; a read of the saved query returns them as booleans.",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "auth",
+              "admin",
+              "security",
+              "data",
+              "config",
+              "session",
+              "api_key",
+              "rbac",
+              "resource",
+              "entity",
+              "billing",
+              "audit_log",
+              "job",
+              "system"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "One exact action (e.g., `vm.create.succeeded`)."
+          },
+          "actions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Any of several exact actions."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failure",
+              "denied"
+            ]
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetType": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "targetId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "search": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "occurredAfter": {
+            "type": "string",
+            "description": "An ISO-8601 datetime with offset, or a bare YYYY-MM-DD date."
+          },
+          "occurredBefore": {
+            "type": "string",
+            "description": "An ISO-8601 datetime with offset, or a bare YYYY-MM-DD date."
+          },
+          "privilegedOnly": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "The string `true` or `false`; a JSON boolean is refused with 422."
+          },
+          "dataExposureOnly": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "The string `true` or `false`; a JSON boolean is refused with 422."
+          }
+        }
+      },
+      "AuditExportFilters": {
+        "type": "object",
+        "description": "The filter keys an export applies. Every key is optional; a key not listed here is dropped, except `search`, `occurredAfter`, `occurredBefore` and `resourceGroupId`, which are refused with 422.",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "auth",
+              "admin",
+              "security",
+              "data",
+              "config",
+              "session",
+              "api_key",
+              "rbac",
+              "resource",
+              "entity",
+              "billing",
+              "audit_log",
+              "job",
+              "system"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "One exact action (e.g., `vm.create.succeeded`)."
+          },
+          "actions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Any of several exact actions."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failure",
+              "denied"
+            ]
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetType": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "targetId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "privilegedOnly": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "The string `true` or `false`; a JSON boolean is refused with 422."
+          },
+          "dataExposureOnly": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "The string `true` or `false`; a JSON boolean is refused with 422."
+          }
+        }
       },
       "AuditLogSummary": {
         "type": "object",
@@ -8775,14 +9195,6 @@
             "description": "Filter by attached VM ID (single or comma-separated for multiple)"
           },
           {
-            "name": "filter[projectId]",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "description": "Filter by project ID (single or comma-separated for multiple)"
-          },
-          {
             "name": "filter[resourceGroupId]",
             "in": "query",
             "schema": {
@@ -8998,20 +9410,6 @@
                             "type": "string",
                             "nullable": true
                           },
-                          "project": {
-                            "type": "object",
-                            "description": "Project information",
-                            "properties": {
-                              "id": {
-                                "type": "integer",
-                                "nullable": true,
-                                "description": "Null until the volume's create has bound the tenant's project."
-                              },
-                              "name": {
-                                "type": "string"
-                              }
-                            }
-                          },
                           "resourceGroupId": {
                             "type": "string",
                             "format": "uuid",
@@ -9186,7 +9584,7 @@
             }
           },
           "409": {
-            "description": "The data center is unavailable for new resources (`This datacenter is currently unavailable for new resource provisioning`), or the SKU was retired or made unavailable while the request ran (`SKU was retired during provisioning — please retry with a different SKU.`).\n",
+            "description": "The data center is unavailable for new resources (error code \"DATACENTER_UNAVAILABLE\", `This datacenter is currently unavailable for new resource provisioning`), or the SKU was retired or made unavailable while the request ran (`SKU was retired during provisioning — please retry with a different SKU.`).\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -9466,20 +9864,6 @@
                           "type": "string",
                           "nullable": true
                         },
-                        "project": {
-                          "type": "object",
-                          "description": "Project information",
-                          "properties": {
-                            "id": {
-                              "type": "integer",
-                              "nullable": true,
-                              "description": "Null until the volume's create has bound the tenant's project."
-                            },
-                            "name": {
-                              "type": "string"
-                            }
-                          }
-                        },
                         "resourceGroupId": {
                           "type": "string",
                           "format": "uuid",
@@ -9525,7 +9909,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "The caller does not hold `volume:update` in the group the volume is in now, or in the destination group (code \"Insufficient Permissions\", message \"You do not have permission to perform this action.\"); or the destination is not a resource group the caller is a member of (code \"Entity Access Denied\", message \"You do not have access to the specified resource group\"). A `resourceGroupId` that names no group in your tenant answers one of these 403s, never a 404. Pick a destination from `GET /resource-groups`, or ask a tenant administrator for a role in that group.\n",
+            "description": "The caller does not hold `volume:update` in the group the volume is in now, or in the destination group (code \"Insufficient Permissions\", message \"You do not have permission to perform this action. Please ask your administrator to validate your role assignments.\"); or the destination is not a resource group the caller is a member of (code \"Entity Access Denied\", message \"You do not have access to the specified resource group\"). A `resourceGroupId` that names no group in your tenant answers one of these 403s, never a 404. Pick a destination from `GET /resource-groups`, or ask a tenant administrator for a role in that group.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -9883,7 +10267,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "A job holds the volume (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\" or `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
+            "description": "A job holds the volume (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\" or `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code \"DATACENTER_UNAVAILABLE\" and \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -10541,7 +10925,7 @@
       "get": {
         "operationId": "getResourceGroupById",
         "summary": "Get resource group details with members",
-        "description": "Retrieve detailed information about a specific resource group, including its member list.\n\nThis is the primary endpoint for the resource group detail page, providing group metadata and a paginated list of members.\n\n**Available Filters:**\n- `search`: Filter members by name or email\n\n> **Note:** Members are returned with pagination. Use the `page` and `limit` parameters to navigate through large groups.\n\n> **Note:** For the Default group (`isDefault: true`), every live user of the tenant is a member implicitly, and `members` lists every live user of the tenant.\n\nSortable member fields: `firstName`, `lastName`, `email`, `createdAt` (default `createdAt:desc`).\n",
+        "description": "Retrieve detailed information about a specific resource group, including its member list.\n\nThis is the primary endpoint for the resource group detail page, providing group metadata and a paginated list of members.\n\n**Available Filters:**\n- `search`: Filter members by name or email\n\n> **Note:** Members are returned with pagination. Use the `page` and `limit` parameters to navigate through large groups.\n\nMembers are ordered by last name, then first name, then email, then user id, all ascending.\n\n> **Note:** For the Default group (`isDefault: true`), every live user of the tenant is a member implicitly, and `members` lists every live user of the tenant.\n",
         "tags": [
           "Resource Groups"
         ],
@@ -10561,9 +10945,6 @@
           },
           {
             "$ref": "#/components/parameters/LimitParam"
-          },
-          {
-            "$ref": "#/components/parameters/SortParam"
           },
           {
             "name": "search",
@@ -10735,7 +11116,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Another resource group in the tenant already has this name (code \"Resource Group Name Already Taken\"). Choose another name.",
+            "description": "`RESOURCE_GROUP_IS_DEFAULT`: the group is the tenant's Default group, whose name and description are fixed. Or another resource group in the tenant already has this name (code \"Resource Group Name Already Taken\"); choose another name.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -11458,6 +11839,16 @@
           },
           {
             "in": "query",
+            "name": "resourceGroupId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only VPCs in this resource group. It narrows the list within the groups the caller can see; a group the caller cannot see lists nothing."
+          },
+          {
+            "in": "query",
             "name": "status",
             "required": false,
             "schema": {
@@ -11638,7 +12029,7 @@
             "description": "A `datacenterId` that names no data center (\"Data center not found\"). Never the resource group — see the 403. A data center that exists but does not offer VPC networking is 422, not this.\n"
           },
           "409": {
-            "description": "Name already taken (error code \"VPC_NAME_ALREADY_TAKEN\"), CIDR overlap unacknowledged (error code \"VPC_CIDR_OVERLAP_UNCONFIRMED\"; details carries `overlapping` — the visible overlapping VPCs — and `hiddenOverlapCount` for overlaps outside the caller's resource groups), or the data center is unavailable for new resources (`This datacenter is currently unavailable for new resource provisioning`).\n"
+            "description": "Name already taken (error code \"VPC_NAME_ALREADY_TAKEN\"), CIDR overlap unacknowledged (error code \"VPC_CIDR_OVERLAP_UNCONFIRMED\"; details carries `overlapping` — the visible overlapping VPCs — and `hiddenOverlapCount` for overlaps outside the caller's resource groups), or the data center is unavailable for new resources (error code \"DATACENTER_UNAVAILABLE\", `This datacenter is currently unavailable for new resource provisioning`).\n"
           },
           "422": {
             "description": "Validation failure, or a data center that does not offer VPC networking — in which case `details.issues` carries one issue on path \"datacenterId\".\n"
@@ -11918,7 +12309,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "A job holds the VPC (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\", `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\" or `name_taken` with \"The name is now used by another VPC; rename or delete this one.\" (the row stays parked)\"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
+            "description": "A job holds the VPC (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\", `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\" or `name_taken` with \"The name is now used by another VPC; rename or delete this one.\" (the row stays parked)\"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code \"DATACENTER_UNAVAILABLE\" and \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -14399,7 +14790,7 @@
           "VPCs"
         ],
         "summary": "Attach a held public IP to a VPC network interface (async)",
-        "description": "Returns 202 with the job and the address. The job holds the address; a job holding the interface's virtual machine does not refuse the attach — the attach queues behind it and takes the machine once it is free. The interface must be a VPC interface of the SAME VPC as the address — an address is allocated on its own VPC's anchor and has no path to an interface under another. MOVING a live address is not offered as a single operation: detach it, then attach it to the new interface. The two providers disagree about whether a live move is one call or two, and only the caller can judge the connectivity gap between them.\n",
+        "description": "Returns 202 with the job and the address. The job holds the address; a job holding the interface's virtual machine does not refuse the attach — the attach queues behind it and takes the machine once it is free. The public IP answers on ONE of the interface's private addresses: the one `privateIpId` names, else its primary. A private address carries one public IP at a time; an interface, and a machine, may carry one per private address. The interface must be a VPC interface of the SAME VPC as the address — an address is allocated on its own VPC's anchor and has no path to an interface under another. MOVING a live address is not offered as a single operation: detach it, then attach it to the new interface. The two providers disagree about whether a live move is one call or two, and only the caller can judge the connectivity gap between them.\n",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdPathParam"
@@ -14428,6 +14819,11 @@
                     "type": "string",
                     "format": "uuid",
                     "description": "The VPC network interface the address binds to"
+                  },
+                  "privateIpId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "One of that interface's private addresses, which the public IP will answer on. Absent, the interface's primary address."
                   }
                 }
               }
@@ -14455,7 +14851,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "A job holds the address (error code \"RESOURCE_BUSY\", message `<address> is busy: <verb> in progress.`, `details.heldBy` naming the job); or the address is not `ready`, was never allocated, or is already attached; or the target interface (or its machine) already carries a public IP.\n",
+            "description": "A job holds the address (error code \"RESOURCE_BUSY\", message `<address> is busy: <verb> in progress.`, `details.heldBy` naming the job); or the address is not `ready`, was never allocated, or is already attached; or the target private address is not ready, already has a public IP attached, or has a public IP operation in progress on it.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -14472,7 +14868,7 @@
             }
           },
           "422": {
-            "description": "The interface is not a VPC interface, or belongs to a different VPC"
+            "description": "The interface is not a VPC interface, or belongs to a different VPC; or the named private IP belongs to another interface\n"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -14809,6 +15205,15 @@
               "format": "uuid"
             },
             "description": "Restrict the list to one data center."
+          },
+          {
+            "in": "query",
+            "name": "resourceGroupId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only segments in this resource group. It narrows the list within the groups the caller can see; a group the caller cannot see lists nothing."
           }
         ],
         "responses": {
@@ -14963,7 +15368,7 @@
             "description": "The data center was not found. Never the resource group — see the 403."
           },
           "409": {
-            "description": "A segment with this name already exists in the data center (error code \"L2_SEGMENT_NAME_ALREADY_TAKEN\"); choose another name. Or the data center is unavailable for new resources (`This datacenter is currently unavailable for new resource provisioning`).\n"
+            "description": "A segment with this name already exists in the data center (error code \"L2_SEGMENT_NAME_ALREADY_TAKEN\"); choose another name. Or the data center is unavailable for new resources (error code \"DATACENTER_UNAVAILABLE\", `This datacenter is currently unavailable for new resource provisioning`).\n"
           },
           "422": {
             "description": "The body failed validation (an unknown key, a name that breaks the naming rules, a description over 500 characters, or an id that is not a UUID), or L2 segments are not available in this data center.\n"
@@ -15106,7 +15511,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "You do not hold `l2-segment:update` in the segment's current resource group, or, when the body moves it, in the destination group (code \"Insufficient Permissions\", message \"You do not have permission to perform this action.\"). A move needs the permission in both groups.\n",
+            "description": "You do not hold `l2-segment:update` in the segment's current resource group, or, when the body moves it, in the destination group (code \"Insufficient Permissions\", message \"You do not have permission to perform this action. Please ask your administrator to validate your role assignments.\"). A move needs the permission in both groups.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -15237,7 +15642,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "A job holds the segment (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\", `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\" or `name_taken` with \"The name is now used by another segment; rename or delete this one.\" (the row stays parked)\"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
+            "description": "A job holds the segment (`RESOURCE_BUSY`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\", `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\" or `name_taken` with \"The name is now used by another segment; rename or delete this one.\" (the row stays parked)\"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code \"DATACENTER_UNAVAILABLE\" and \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -15777,6 +16182,7 @@
         "tags": [
           "Health"
         ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -15789,7 +16195,22 @@
                       "type": "boolean"
                     },
                     "buildInfo": {
-                      "type": "string"
+                      "type": "object",
+                      "description": "The build this API task runs, from its version.json; empty when none was found.",
+                      "properties": {
+                        "buildTime": {
+                          "type": "string"
+                        },
+                        "gitCommit": {
+                          "type": "string"
+                        },
+                        "gitBranch": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }
@@ -15807,6 +16228,7 @@
         "tags": [
           "Health"
         ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -15834,6 +16256,7 @@
         "tags": [
           "Health"
         ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -15846,9 +16269,100 @@
                       "type": "boolean"
                     },
                     "buildInfo": {
-                      "type": "string"
+                      "type": "object",
+                      "description": "The build this API task runs, from its version.json; empty when none was found.",
+                      "properties": {
+                        "buildTime": {
+                          "type": "string"
+                        },
+                        "gitCommit": {
+                          "type": "string"
+                        },
+                        "gitBranch": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "ipAddress": {
+                      "type": "string",
+                      "description": "The remote API's address, sent when a remote API is configured and answered 200."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The configured remote API URL, sent when a remote API is configured."
                     }
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A remote API is configured and answered a status other than 200: that status is passed through as `{ connected: false, buildInfo, url }`. A remote API that cannot be reached answers 500 with `{ message, statusCode }`.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "connected",
+                        "buildInfo",
+                        "url"
+                      ],
+                      "properties": {
+                        "connected": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "buildInfo": {
+                          "type": "object",
+                          "description": "The build this API task runs, from its version.json; empty when none was found.",
+                          "properties": {
+                            "buildTime": {
+                              "type": "string"
+                            },
+                            "gitCommit": {
+                              "type": "string"
+                            },
+                            "gitBranch": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "url": {
+                          "type": "string",
+                          "description": "The configured remote API URL."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "statusCode"
+                      ],
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "The failed request's own error message."
+                        },
+                        "statusCode": {
+                          "type": "integer",
+                          "enum": [
+                            500
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -15910,6 +16424,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "in": "query",
+            "name": "operation",
+            "schema": {
+              "$ref": "#/components/schemas/JobOperation"
+            },
+            "description": "Only the jobs of this operation. With `resourceType` and `resourceId`, the first row is the newest job of that operation on one resource."
           },
           {
             "in": "query",
@@ -16105,7 +16627,7 @@
       "get": {
         "operationId": "listVirtualMachines",
         "summary": "Get paginated list of virtual machines",
-        "description": "Get a paginated list of the virtual machines you can see in your tenant, with optional\nfiltering, sorting, and searching.\n\nYou see the machines in the resource groups you are a member of, which always include\nyour tenant's Default resource group. A caller holding `resource-group:bypass` for the\ntenant sees every machine. `meta.scope` names the groups the list was limited to.\n`filter[resourceGroupId]` narrows within those groups; naming a group you are not a\nmember of returns no rows, not an error.\n",
+        "description": "Get a paginated list of the virtual machines you can see in your tenant, with optional\nfiltering, sorting, and searching.\n\nYou see the machines in the resource groups you are a member of, which always include\nyour tenant's Default resource group. A caller holding `resource-group:bypass` for the\ntenant sees every machine. `meta.scope` names the groups the list was limited to.\n`filter[resourceGroupId]` narrows within those groups; naming a group you are not a\nmember of returns no rows, not an error.\n\n`sort` takes `name`, `createdAt`, `updatedAt`, `configuration` (by vCPU count), `region`,\n`datacenter`, `status` and `resourceGroup` (by the group's name). A field outside that\nlist is ignored and the list is ordered `createdAt:desc`.\n",
         "tags": [
           "Virtual Machines"
         ],
@@ -16476,7 +16998,7 @@
             }
           },
           "409": {
-            "description": "A conflicting state: a name already taken by a live machine (a machine parked by a failed create does not hold its name), the named subnet is `failed` or `removing`, or is `ready` with no security group at the provider (`Subnet \"<name>\" has no materialized security group — recreate the subnet`) (error code \"PARENT_NOT_READY\"; a `creating` one is admitted and the job queues behind its create), the subnet's VPC is `failed` or `deleting` (error code \"VPC_NOT_ACTIVE\"; a `creating` one is admitted and the job queues behind its create), the named public IP is not attachable or already attached, a job holds the public IP named in `publicIpId` (`RESOURCE_BUSY`, `Public IP <address> is busy: <verb> in progress.`, `details.heldBy` naming the job; `details.resourceType` `vpc_public_ip`), the SKU is no longer available, or the data center is currently unavailable for new resource provisioning. Nothing is written.\n",
+            "description": "A conflicting state: a name already taken by a live machine (a machine parked by a failed create does not hold its name), the named subnet is `failed` or `removing`, or is `ready` with no security group at the provider (`Subnet \"<name>\" has no materialized security group — recreate the subnet`) (error code \"PARENT_NOT_READY\"; a `creating` one is admitted and the job queues behind its create), the subnet's VPC is `failed` or `deleting` (error code \"VPC_NOT_ACTIVE\"; a `creating` one is admitted and the job queues behind its create), the named public IP is not attachable or already attached, a job holds the public IP named in `publicIpId` (`RESOURCE_BUSY`, `Public IP <address> is busy: <verb> in progress.`, `details.heldBy` naming the job; `details.resourceType` `vpc_public_ip`), the SKU is no longer available, or the data center is unavailable for new resources (error code \"DATACENTER_UNAVAILABLE\", `This datacenter is currently unavailable for new resource provisioning`). Nothing is written.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -16835,7 +17357,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "The VM's provisioning has not completed (`VM_STATE_CONFLICT`, `VM is not ready — its provisioning has not completed yet.`). A VM a job holds is not refused.\n",
+            "description": "The VM's provisioning has not completed (`VM_STATE_CONFLICT`, `VM is not ready — its provisioning has not completed yet.`), or the VM's data center has its console off (`CONSOLE_NOT_AVAILABLE`, `The console is not available in this data center.`). A VM a job holds is not refused.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -16916,7 +17438,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`), or its state refuses the resize: it is being deleted, still provisioning or in rescue mode (`VM_STATE_CONFLICT`), or its current configuration specs are unavailable. Nothing is written.\n",
+            "description": "A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`), or its state refuses the resize: it is being deleted, still provisioning or in rescue mode (`VM_STATE_CONFLICT`), or its current size has no recorded CPU, RAM or disk specs (`VM_SPECS_UNAVAILABLE`). Nothing is written.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -17393,6 +17915,224 @@
         }
       }
     },
+    "/resource/virtual-machines/{id}/network-interfaces/{networkInterfaceId}/private-ips": {
+      "post": {
+        "operationId": "addVirtualMachinePrivateIp",
+        "summary": "Add a Private IP to a Network Interface",
+        "description": "Adds a secondary private address to a VPC interface of the virtual machine, as a job on the machine.\nName the address in `ipAddress`, or send no body and the platform assigns a free one in the\ninterface's subnet. The address is configured at the provider only: the guest must configure it\nitself. An interface holds at most ten secondaries.\n\nThe new address reads `adding` in the interface's `privateIps` from the 202, and `ready` once the job\ncompletes. If the provider refuses an address the platform chose, another is chosen, five at most;\nif it refuses the address you named, the job fails with `The provider could not assign that address —\nit may be in use by the network itself. Choose another, or let one be assigned`. A failed or\ncancelled add removes the address; when that removal does not complete the address stays, `failed`,\nand counts toward the ten until it is removed.\n\nNeeds `vm:update` on the machine and `vpc-subnet:update` on the interface's VPC.\n\n**Job Polling:**\nTrack the returned job with `GET /resource/jobs/{id}` or the batch read `POST /resource/jobs`.\n",
+        "tags": [
+          "Virtual Machines"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the virtual machine",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "networkInterfaceId",
+            "in": "path",
+            "required": true,
+            "description": "The id of the VPC interface",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "ipAddress": {
+                    "type": "string",
+                    "format": "ipv4",
+                    "description": "The address to add, a host address of the interface's subnet. Absent, the platform assigns one."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Private IP add job created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedVirtualMachine"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The virtual machine or its interface's VPC is not found or not visible, or the interface is not one of this machine's (\"Network interface not found\").\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`); the VM's provisioning has not completed (`VM_STATE_CONFLICT`, `VM is not ready — its provisioning has not completed yet.`); the interface is being attached or detached (\"The interface is still changing — wait for it to finish\"); it already holds ten secondaries (\"Maximum secondary IPs reached (10)\"); another interface on the subnet holds the named address (\"That address is already in use in this subnet\"); or no body named an address and the subnet has none free (\"This subnet has no free address\"). Nothing is written.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ResourceBusyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failure - `ipAddress` is not an IPv4 address, or the body carries another key; the interface is on an L2 segment (\"Private IPs are managed on VPC interfaces only\"); the named address is outside the subnet (\"That address is not in this subnet (<cidr>)\") or is its network, gateway or broadcast address (\"That address is reserved in this subnet\").\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/resource/virtual-machines/{id}/network-interfaces/{networkInterfaceId}/private-ips/{privateIpId}": {
+      "delete": {
+        "operationId": "removeVirtualMachinePrivateIp",
+        "summary": "Remove a Private IP from a Network Interface",
+        "description": "Removes a secondary private address from a VPC interface of the virtual machine, as a job on the\nmachine. The address reads `removing` from the 202 and is gone once the job completes; a remove that\ndoes not complete leaves it `failed`, and removing it again is safe. An address the provider no longer\nholds is removed all the same.\n\nAn address carrying a public IP is refused until the public IP is detached. A `failed` address is\nremovable while the interface is changing; any other is not.\n\nNeeds `vm:update` on the machine and `vpc-subnet:update` on the interface's VPC.\n\n**Job Polling:**\nTrack the returned job with `GET /resource/jobs/{id}` or the batch read `POST /resource/jobs`.\n",
+        "tags": [
+          "Virtual Machines"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the virtual machine",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "networkInterfaceId",
+            "in": "path",
+            "required": true,
+            "description": "The id of the VPC interface",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "privateIpId",
+            "in": "path",
+            "required": true,
+            "description": "The id of the private address, from the interface's `privateIps`",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Private IP remove job created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedVirtualMachine"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The address is the interface's primary (\"The primary address cannot be removed\").",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The virtual machine or its interface's VPC is not found or not visible; the interface is not one of this machine's (\"Network interface not found\"); or the address is not one of this interface's (\"Private IP not found\").\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`); the VM's provisioning has not completed (`VM_STATE_CONFLICT`, `VM is not ready — its provisioning has not completed yet.`); the address carries a public IP (\"This address has a public IP attached — detach it first\") or a public IP operation is in flight on it (\"A public IP operation is still in progress on this address — wait for it to finish\"); or the interface is being attached or detached and the address is not `failed` (\"The interface is still changing — wait for it to finish\"). Nothing is written.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ResourceBusyError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failure - a path id is not a uuid; or the interface is on an L2 segment (\"Private IPs are managed on VPC interfaces only\").\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
     "/resource/virtual-machines/bulk/delete": {
       "post": {
         "operationId": "bulkDeleteVirtualMachines",
@@ -17543,7 +18283,7 @@
             }
           },
           "409": {
-            "description": "A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\" or `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
+            "description": "A job holds the virtual machine (`RESOURCE_BUSY` with `details.heldBy`), or it is not a failed or cancelled create (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\" or `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\"). A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code \"DATACENTER_UNAVAILABLE\" and \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -18226,7 +18966,7 @@
             "description": "Virtual machine not found, or it is in a resource group you are not a member of"
           },
           "409": {
-            "description": "A job holds the VM (`RESOURCE_BUSY`, \"<name> is busy: <verb> in progress.\", with `details.heldBy` naming the job); or the VM cannot be rescued in its current state: its provisioning is not yet complete (no provider-side machine id); it is suspended at the provider (code `VM_STATE_CONFLICT`, details `{ status: \"Stopped\", verb: \"rescue\" }`, \"The virtual machine is suspended at the provider and cannot be started, stopped or reset from the platform; contact support to have it resumed\"); or the provider is still entering or exiting rescue mode.\n",
+            "description": "A job holds the VM (`RESOURCE_BUSY`, \"<name> is busy: <verb> in progress.\", with `details.heldBy` naming the job); or the VM cannot be rescued in its current state: its provisioning is not yet complete (no provider-side machine id); it is suspended at the provider (code `VM_STATE_CONFLICT`, details `{ status: \"Stopped\", verb: \"rescue\" }`, \"The virtual machine is suspended at the provider and cannot be started, stopped or reset from the platform; contact support to have it resumed\"); or the provider is still entering or exiting rescue mode; or the custom ISO named as the source is not ready (code `PARENT_NOT_READY`): its deployment in the VM's data center is still registering or has failed (\"Image \"<name>\" is not ready in this data center (<state>)\"), or the image itself is not staged (\"Image \"<name>\" is not ready (<state>)\").\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -18705,7 +19445,7 @@
                   },
                   "imageName": {
                     "type": "string",
-                    "description": "OS image name. Defaults to ubuntu-24.04 if not specified. Available options - ubuntu-22.04, ubuntu-24.04."
+                    "description": "OS image name, matched without regard to letter case or accents. Defaults to ubuntu-24.04 if not specified. Available options - ubuntu-22.04, ubuntu-24.04, ubuntu-server-26."
                   },
                   "imageId": {
                     "type": "string",
@@ -18786,7 +19526,7 @@
             "description": "No data center with that id"
           },
           "409": {
-            "description": "The GPU series is no longer offered: `GPU series was retired during provisioning — please retry with a different series.`; or an explicit `skuCode` names a SKU that is no longer active and available here. Inventory and capacity are answered by the create's job: a configuration no longer available parks the GPU VM `Error` with that sentence as its `failureReason`.\n",
+            "description": "The GPU series is no longer offered: `GPU series was retired during provisioning — please retry with a different series.`; or an explicit `skuCode` names a SKU that is no longer active and available here. Inventory and capacity are answered by the create's job: a configuration no longer available parks the GPU VM `Error` with that sentence as its `failureReason`. A data center with no enabled provider for the tenant answers error code \"DATACENTER_UNAVAILABLE\" with `This datacenter is currently unavailable for new resource provisioning`.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -20278,7 +21018,14 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "Another SSH key of the tenant already has the name (`An SSH key named \"<name>\" already exists`), or the key is attached to a machine outside the caller's resource groups (`This SSH key is attached to machines outside your resource groups.`). Nothing is renamed. A caller who can reach every group is never refused for the second reason.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -20407,7 +21154,7 @@
       "delete": {
         "operationId": "deleteSshKey",
         "summary": "Delete SSH key",
-        "description": "Delete an SSH key. VMs currently using this key will retain the association until reassigned.",
+        "description": "Delete an SSH key. A machine the key was installed on keeps it: the delete changes no machine.",
         "tags": [
           "SSH Keys"
         ],
@@ -20528,8 +21275,21 @@
               }
             }
           },
+          "400": {
+            "description": "The body is not valid, or the SSO plugin refused the configuration (its own message).\nAn OIDC body without all three of `authorizationEndpoint`, `tokenEndpoint` and\n`jwksEndpoint` is registered by its issuer: the server fetches the discovery document\n(`discoveryEndpoint`, else the issuer plus `/.well-known/openid-configuration`), and\nrefuses with one of:\n\"The identity provider's discovery document could not be fetched.\";\n\"The identity provider's discovery document is not valid.\";\n\"The discovery document's issuer does not match the issuer given.\";\n\"The identity provider only accepts private_key_jwt client authentication, which is not supported.\";\nor, for the discovery URL or an endpoint the document names that is not public https,\n\"<label> must be a valid URL.\", \"<label> must use https.\", \"<label> must not embed credentials.\",\n\"<label> resolves to a non-public address.\" or \"<label> host could not be resolved.\", where\nthe label is \"OIDC discovery URL\", \"Authorization endpoint\", \"Token endpoint\",\n\"JWKS endpoint\" or \"User info endpoint\".\n"
+          },
           "409": {
-            "description": "providerId already exists or is reserved"
+            "description": "providerId already exists"
+          },
+          "422": {
+            "description": "The body failed validation (`Invalid Parameters: <field>: <message>`), among them a\nproviderId that is a built-in account provider id in any letter case\n(`providerId: providerId is reserved`).\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -20616,8 +21376,14 @@
               }
             }
           },
+          "400": {
+            "description": "The body is not valid, or its protocol is not the provider's. The discovery refusals of\nthe create can occur only when an OIDC body changes the stored `issuer` or\n`discoveryEndpoint` and does not carry all three endpoints: the update then fetches the\nnew `discoveryEndpoint`, else the new issuer's well-known URL. An update that leaves both\nunchanged fetches nothing.\n"
+          },
           "404": {
             "description": "Not found or not owned by the calling entity"
+          },
+          "409": {
+            "description": "A user is linked to the provider and the update would change its identity:\n\"The issuer cannot be changed while users are linked to this provider.\" (OIDC) or\n\"The identity provider's entityID cannot be changed while users are linked to this provider.\" (SAML).\n"
           }
         }
       },
@@ -20687,7 +21453,7 @@
             }
           },
           "400": {
-            "description": "Malformed or certless metadata"
+            "description": "Malformed or certless metadata, or metadata whose sign-on Location is not an http(s) URL (\"The identity provider's metadata names a sign-on address that is not an http(s) URL.\")"
           }
         }
       }
@@ -21046,7 +21812,7 @@
       "put": {
         "operationId": "updateCustomImage",
         "summary": "Update custom image",
-        "description": "Update metadata for a custom image. All fields are optional. `active`, `config`, `username`, `uefi` and `networkHotplug` need `custom-image:manage` in the image's tenant. `firstBootScript` and `userData`, and a `config` change that would clear a saved text, need `custom-image:manage` tenant-wide in the image's tenant (an assignment scoped to a resource group does not count). A caller who holds it tenant-wide there gets the image's saved `firstBootScript` and `userData` back on the response; any other caller gets the image without those two keys. Whoever creates a VM from the image can read the text inside the VM.\n",
+        "description": "Update metadata for a custom image. All fields are optional. `active`, `config`, `username`, `uefi`, `networkHotplug`, `diskController` and `networkAdapter` need `custom-image:manage` in the image's tenant. `firstBootScript` and `userData`, and a `config` change that would clear a saved text, need `custom-image:manage` tenant-wide in the image's tenant (an assignment scoped to a resource group does not count). A caller who holds it tenant-wide there gets the image's saved `firstBootScript` and `userData` back on the response; any other caller gets the image without those two keys. Whoever creates a VM from the image can read the text inside the VM.\n",
         "tags": [
           "Custom Images"
         ],
@@ -21125,6 +21891,22 @@
                   "networkHotplug": {
                     "type": "boolean",
                     "description": "Whether the image supports network hotplug"
+                  },
+                  "diskController": {
+                    "type": "string",
+                    "enum": [
+                      "virtio",
+                      "sata"
+                    ],
+                    "description": "The controller the root disk of a VM created from the image is attached through, a VirtIO or a SATA disk; `virtio` needs the VirtIO drivers in the image. Only the image owner can change this. A change of `diskController` or `networkAdapter` starts one hardware job per ready or still-registering deployment, in every data center (shown on the jobs list); a deployment a job holds gets its job queued behind that holder, and each job applies the image's `diskController` and `networkAdapter` as they stand when it runs."
+                  },
+                  "networkAdapter": {
+                    "type": "string",
+                    "enum": [
+                      "virtio",
+                      "e1000"
+                    ],
+                    "description": "The network card a VM created from the image gets, a VirtIO or an Intel e1000 card; `virtio` needs the VirtIO drivers in the image. Only the image owner can change this. A change of `diskController` or `networkAdapter` starts one hardware job per ready or still-registering deployment, in every data center (shown on the jobs list); a deployment a job holds gets its job queued behind that holder, and each job applies the image's `diskController` and `networkAdapter` as they stand when it runs."
                   }
                 }
               }
@@ -21419,6 +22201,9 @@
                       },
                       "config": {
                         "type": "object",
+                        "required": [
+                          "type"
+                        ],
                         "properties": {
                           "type": {
                             "type": "string",
@@ -21639,7 +22424,7 @@
             "description": "Image is not in pending state."
           },
           "422": {
-            "description": "Upload completed but the assembled file failed validation. Reasons\ninclude format mismatch, invalid size, or assembly integrity issues.\nCheck the image state for details.\nClients should surface this to the user as \"the file you uploaded was rejected\" rather than treat it as an unexpected error.\n"
+            "description": "The body failed validation (`error.code` `Validation Error`, with\n`error.details.issues`), or the upload was assembled and did not pass\nthe finish check. In the second case, when the image is `failed` with a\nreason, the message is the image's `failureReason`; when that reason is\na refusal of the file's contents or size, `error.details.fileRefused` is\n`true`, and the same upload sent again is refused again. For a reason\nabout the upload and not the file (it did not complete in time, or could\nnot be processed), and for an image the check left in another state,\n`error.details` is `null`; check the image's state.\n"
           }
         }
       }
@@ -21870,7 +22655,7 @@
       "post": {
         "operationId": "retryCustomImageDeployment",
         "summary": "Retry a failed deployment of a custom image",
-        "description": "Re-queues the deploy of a deployment a failed deploy parked (`state` `failed` with a\n`failureReason`): the same job runs again from its first step, adopting a template an\nearlier attempt registered. The deployment reads `registering` with no `failureReason`\nfrom the request on. Requires `custom-image:create`; only the image's owner deploys it.\n",
+        "description": "Re-queues the deploy of a deployment a failed deploy parked (`state` `failed` with a\n`failureReason`): the same job runs again, from its first step after a deploy that failed,\nadopting a template an earlier attempt registered, and from the step it had reached after a\ndeploy an operator force-cancelled. The deployment reads `registering` with no\n`failureReason` from the request on. Requires `custom-image:create`; only the image's owner\ndeploys it. When the deployment still names its provider image, the retry also queues,\nbehind the deploy and shown on the jobs list, one firmware job at an OpenStack data center,\nwhich sets that image's firmware type to the image's `uefi` once the deploy lands `ready`,\nand one hardware job when the image holds a `diskController` or a `networkAdapter`, which\nsets that image to the image's settings once the deploy lands `ready`. A deployment whose\n`failureReason` is \"The provider rejected the image because the file's contents do not match its format. Delete the image and upload the file again.\"\nis not retried: the retry answers `RESOURCE_NOT_RETRYABLE` with `details.reason` `not_parked`;\ndelete the image and upload the file again.\n",
         "tags": [
           "Custom Images"
         ],
@@ -21917,7 +22702,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "A job holds the deployment (`RESOURCE_BUSY`), it is not a failed deploy (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\" or `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\"), or the image is no longer `staged`. A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
+            "description": "A job holds the deployment (`RESOURCE_BUSY`), it is not a failed deploy (`RESOURCE_NOT_RETRYABLE`, with `details.reason` `not_parked` with \"<name> cannot be retried: it is not a failed create.\" or, for a deployment parked on the format mismatch, \"<name> cannot be retried: the file's contents do not match the image's format. Delete the image and upload the file again.\", `no_create_job` with \"This resource cannot be retried: it has no create to retry.\", `workflow_unregistered` with \"This resource cannot be retried: its workflow is no longer available.\" or `superseded` with \"This resource cannot be retried: a later job on this row supersedes it.\"), or the image is no longer `staged`. A retry also runs the create's own admission and answers its refusals as the create does: one is the generic `Error` body with error code \"DATACENTER_UNAVAILABLE\" and \"This datacenter is currently unavailable for new resource provisioning\" when the tenant has no account at the data center's provider and its project pool holds no free project.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -22264,7 +23049,17 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Either the data center does not exist, OR your tenant has no\nprovider relationship with the requested\ndata center. Both cases return the same generic\n\"Data center not found\" body — by design, to avoid leaking\nwhether a data center id is valid to users without access.\n",
+            "description": "Either the data center does not exist, OR your tenant has no\nprovider relationship with the requested\ndata center. Both cases return the same generic\n\"Data center not found\" body — by design, to avoid leaking\nwhether a data center id is valid to users without access.\n\nWith `vmId`, also returned as \"Virtual machine not found\" when\nthe virtual machine does not exist, is not a standard VM, or is\nnot within your reach (a resource group you are not a member of).\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "With `vmId`, the VM's current size has no recorded CPU, RAM or\ndisk specs, so its resize targets cannot be listed\n(`VM_SPECS_UNAVAILABLE`).\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -22399,7 +23194,7 @@
       "post": {
         "operationId": "createMyApiKey",
         "summary": "Create an API key for myself",
-        "description": "Create a new API key for the current user.\n\n**Important:** The API key will only be shown once in the response.\nStore it securely - it cannot be retrieved later.\n\n**Role options:**\n- Omit roleId to inherit your current roles (sessions and inheriting keys only)\n- Provide a roleId for scoped permissions (e.g., read-only)\n- A request authenticated with a role-scoped API key must supply a roleId\n  at or below that key's role; omitting it is refused with 403\n  `API_KEY_ROLE_NOT_ALLOWED`, since an inheriting key would carry the\n  owner's full permissions.\n\n**Expiration options:**\n- Use expiresInDays for fixed expiration (7, 30, 90, 180, 365)\n- Set expiresInDays to null for never-expiring keys\n",
+        "description": "Create a new API key for the current user.\n\n**Important:** The API key will only be shown once in the response.\nStore it securely - it cannot be retrieved later.\n\n**Role options:**\n- Omit roleId to inherit your current roles (sessions and inheriting keys only)\n- Provide a roleId for scoped permissions (e.g., read-only)\n- A request authenticated with a role-scoped API key must supply a roleId\n  at or below that key's role; omitting it is refused with 403\n  `Cannot Assign This Role To API Key`, since an inheriting key would carry the\n  owner's full permissions.\n\n**Expiration options:**\n- Use expiresInDays for fixed expiration (7, 30, 90, 180, 365)\n- Set expiresInDays to null for never-expiring keys\n",
         "tags": [
           "Authentication - API Keys"
         ],
@@ -22465,7 +23260,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Cannot assign the specified role"
+            "description": "Cannot assign the specified role (`Cannot assign this role to API key`, code `Cannot Assign This Role To API Key`): it is above your own privilege in your active tenant, grants a permission you do not hold, is a platform role and that tenant is not the root tenant, or is `partner` and that tenant is not a partner."
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
@@ -22546,8 +23341,9 @@
     "/auth/api-keys/{keyId}/rate-limit": {
       "put": {
         "operationId": "updateApiKeyRateLimit",
-        "summary": "Update rate limit override",
-        "description": "Configure rate limit overrides for an API key.\nRequires `api-keys:manage` in the key's tenant.\n",
+        "deprecated": true,
+        "summary": "Retired; an API key's rate limit is set by GPCN",
+        "description": "Retired. A tenant does not set its keys' rate limits: GPCN sets them.\nEvery authenticated call answers 403 whatever its body, and nothing is\nchanged. A call with no credential answers 401, and a key over its\nhourly limit 429, as on every authenticated route.\n",
         "tags": [
           "Authentication - API Keys"
         ],
@@ -22556,86 +23352,34 @@
             "name": "keyId",
             "in": "path",
             "required": true,
-            "description": "API key ID to configure",
             "schema": {
               "type": "string"
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "rateLimitEnabled"
-                ],
-                "properties": {
-                  "rateLimitEnabled": {
-                    "type": "boolean",
-                    "description": "Enable or disable rate limiting"
-                  },
-                  "rateLimitMax": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 1000000,
-                    "description": "Max requests per window"
-                  },
-                  "rateLimitWindow": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "Window size as stored. The unit is being settled under the rate-limiting work; until then the API accepts 1 to 86,400,000."
-                  }
-                }
-              }
-            }
-          }
-        },
         "responses": {
-          "200": {
-            "description": "Rate limit updated successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "rateLimitEnabled": {
-                          "type": "boolean"
-                        },
-                        "rateLimitMax": {
-                          "type": "integer"
-                        },
-                        "rateLimitWindow": {
-                          "type": "integer"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Requires `api-keys:manage` in the key's tenant."
+            "description": "Every authenticated call: `Insufficient Permissions`, `An API key's rate limit is set by GPCN and cannot be changed here.`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "422": {
-            "$ref": "#/components/responses/UnprocessableEntity"
+          "429": {
+            "description": "`API Key Rate Limited`: the calling key is over its hourly limit; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -23027,7 +23771,7 @@
             }
           },
           "400": {
-            "description": "The caller has no active entity context (`API_KEY_ENTITY_REQUIRED`)"
+            "description": "The caller has no active entity context (`Entity ID Required For API Key`)"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -23074,7 +23818,7 @@
             "name": "assignable",
             "in": "query",
             "required": false,
-            "description": "If true, returns only roles this user can assign (respects role hierarchy).\nUsers can only assign roles at or below their privilege level.\n",
+            "description": "If true, returns only roles this user can assign (respects role hierarchy).\nUsers can only assign roles at or below their privilege level. No platform role\nis offered on any tenant (platform roles are granted on Staff and roles,\n`PUT /platform/staff/{userId}/roles`), and `partner` only when the tenant is a\npartner.\n",
             "schema": {
               "type": "boolean",
               "default": false
@@ -23741,7 +24485,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Forbidden. Code `Entity Access Denied` when `entityId` names a tenant outside the caller's hierarchy (`You do not have authority to assign roles in this entity`). Otherwise code `Insufficient Permissions`: either the caller lacks role:create/role:assign-scoped for this assignment shape (entity-wide vs. group-scoped), or the role is above the caller's own tier in this tenant or does not exist (`You cannot assign a role above your own privilege level` — an unknown role name answers here, not 404, because the tier check runs first).",
+            "description": "Forbidden. Code `Entity Access Denied` when `entityId` names a tenant outside the caller's hierarchy (`You do not have authority to assign roles in this entity`). Otherwise code `Insufficient Permissions`: either the caller lacks role:create/role:assign-scoped for this assignment shape (entity-wide vs. group-scoped), or the role is a platform role, on any tenant, the root included (`Platform roles are changed on Staff and roles.`), or the role is above the caller's own tier in this tenant or does not exist, is `partner` and the tenant is not a partner, or is `partner` and the user is not a member of the tenant (`You cannot assign a role above your own privilege level` — an unknown role name answers here, not 404, because the tier check runs first).",
             "content": {
               "application/json": {
                 "schema": {
@@ -23780,7 +24524,7 @@
       "delete": {
         "operationId": "revokeRoleFromUser",
         "summary": "Revoke a role from a user",
-        "description": "Revoke a specific role assignment from a user.\n\nRequires `role:delete` (any revocation) or `role:assign-scoped`\n(revoking an assignment scoped to a resource group; held by\ntenant-manager), either held through an entity-wide role assignment.\nUnder a role-scoped API key the key's role must carry\n`role:assign-scoped`, and the owner's `role:create` (assign) or\n`role:delete` (revoke) stands in for it on the owner's side. A revoke\nnaming no `resourceGroupId` is entity-wide and needs `role:delete`\nregardless of which permission the caller holds. Revoking a system\nrole is bound by the caller's tier, whichever permission admitted it:\na role above it (for a tenant-manager, tenant-admin; for a\ntenant-admin, a platform or partner role) cannot be revoked. Revoking\none of the tenant's custom roles needs `role:delete` and nothing more —\nnot the role's permissions.\n\nAn entity-wide revoke also retires the grants the resource-group\nmigration derived from it: the group-scoped copies of the same role\nit minted for the same user and tenant, and — once the user holds no\nentity-wide role carrying `resource-group:bypass` in that tenant —\nevery group-scoped role and group membership it minted for that user\nfrom a bypass grant there (a membership stays while the user holds a\ngroup-scoped role in that group that did not come from the bypass\ngrant). The membership and `tenant-operator` role a group's creator\nreceived when they created it are retired too, in every tenant where\nthe user holds them, once the revoke leaves the user without the\ntenant-wide standing that earned them. An explicit grant is never\nretired this way: a group-scoped assignment or membership someone\ngranted stays, including one granted over a migration copy.\n\nDefaults to your tenant when `entityId` is omitted; revoking in a\nchild tenant requires hierarchy access (a parent or reseller tenant can revoke in its children).\n",
+        "description": "Revoke a specific role assignment from a user.\n\nRequires `role:delete` (any revocation) or `role:assign-scoped`\n(revoking an assignment scoped to a resource group; held by\ntenant-manager), either held through an entity-wide role assignment.\nUnder a role-scoped API key the key's role must carry\n`role:assign-scoped`, and the owner's `role:create` (assign) or\n`role:delete` (revoke) stands in for it on the owner's side. A revoke\nnaming no `resourceGroupId` is entity-wide and needs `role:delete`\nregardless of which permission the caller holds. Revoking a system\nrole is bound by the caller's tier, whichever permission admitted it:\na role above it (for a tenant-manager, tenant-admin; for a\ntenant-admin, a platform or partner role) cannot be revoked. Revoking\none of the tenant's custom roles needs `role:delete` and nothing more —\nnot the role's permissions. A platform role is not revoked here,\nwherever it is held: an entity-wide revoke of one is refused 403\n`Insufficient Permissions` (`Platform roles are changed on Staff and\nroles.`), since platform roles are removed only through\n`PUT /platform/staff/{userId}/roles`, which takes a reason.\n\nAn entity-wide revoke also retires the grants the resource-group\nmigration derived from it: the group-scoped copies of the same role\nit minted for the same user and tenant, and — once the user holds no\nentity-wide role carrying `resource-group:bypass` in that tenant —\nevery group-scoped role and group membership it minted for that user\nfrom a bypass grant there (a membership stays while the user holds a\ngroup-scoped role in that group that did not come from the bypass\ngrant). The membership and `tenant-operator` role a group's creator\nreceived when they created it are retired too, in every tenant where\nthe user holds them, once the revoke leaves the user without the\ntenant-wide standing that earned them. An explicit grant is never\nretired this way: a group-scoped assignment or membership someone\ngranted stays, including one granted over a migration copy.\n\nDefaults to your tenant when `entityId` is omitted; revoking in a\nchild tenant requires hierarchy access (a parent or reseller tenant can revoke in its children).\n",
         "tags": [
           "Users"
         ],
@@ -23866,7 +24610,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Forbidden. Code `Entity Access Denied` when `entityId` names a tenant outside the caller's hierarchy (`You do not have authority to revoke roles in this entity`). Otherwise code `Insufficient Permissions`: either the caller lacks role:delete/role:assign-scoped for this revocation shape (entity-wide vs. group-scoped), or the named role is above the caller's own tier in this tenant or does not exist (`You cannot revoke a role above your own privilege level`)."
+            "description": "Forbidden. Code `Entity Access Denied` when `entityId` names a tenant outside the caller's hierarchy (`You do not have authority to revoke roles in this entity`). Otherwise code `Insufficient Permissions`: either the caller lacks role:delete/role:assign-scoped for this revocation shape (entity-wide vs. group-scoped), or the named role is above the caller's own tier in this tenant or does not exist (`You cannot revoke a role above your own privilege level`), or the named role is a platform role and no `resourceGroupId` is named (`Platform roles are changed on Staff and roles.`)."
           },
           "404": {
             "description": "The user holds no live assignment of the named role at that scope, so nothing was revoked (`Role assignment not found`, code `Role Not Found`). The name resolves to the tenant's own custom role first, so a custom role sharing a system role's name is the one checked.\n",
@@ -23938,6 +24682,7 @@
                 "type": "string",
                 "enum": [
                   "activated",
+                  "no_access",
                   "pending",
                   "expired"
                 ]
@@ -24031,7 +24776,22 @@
                       }
                     },
                     "meta": {
-                      "$ref": "#/components/schemas/PaginationMeta"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "counts"
+                          ],
+                          "properties": {
+                            "counts": {
+                              "$ref": "#/components/schemas/UserListCounts"
+                            }
+                          }
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -24266,7 +25026,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "The caller cannot create users in the requested tenant (`You do not have permission to create users in this entity.`), cannot assign one of the requested roles because it is above their own privilege or grants a permission they do not hold (`You do not have permission to perform this action.`), or named a resource group outside that tenant (`One or more resource groups do not belong to this entity.`, code `Entity Access Denied`).\n",
+            "description": "The caller cannot create users in the requested tenant (`You do not have permission to create users in this entity.`), named a platform role, on any tenant (`Platform roles are changed on Staff and roles.`), cannot assign one of the requested roles because it is above their own privilege, grants a permission they do not hold, or is `partner` and the tenant is not a partner (`You do not have permission to perform this action. Please ask your administrator to validate your role assignments.`), or named a resource group outside that tenant (`One or more resource groups do not belong to this entity.`, code `Entity Access Denied`).\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -24561,7 +25321,7 @@
       "delete": {
         "operationId": "deleteUser",
         "summary": "Delete a user",
-        "description": "Delete a user from the system. Requires tenant hierarchy access.",
+        "description": "Delete a user from the system. Requires tenant hierarchy access. A user who holds `platform-admin` is not deleted when no other platform admin would remain (409 `LAST_PLATFORM_ADMIN`, `At least one platform admin must remain.`). Deleting yourself is refused 403 (`You do not have permission to delete yourself.`), whatever the letter case of the id.\n",
         "tags": [
           "Users"
         ],
@@ -24589,6 +25349,142 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/users/{id}/email": {
+      "put": {
+        "operationId": "changeUserEmail",
+        "summary": "Change another user's email address",
+        "description": "Change another user's email address. The change takes effect at once: the user is signed out, outstanding invitation and password-reset links stop working, and API keys keep working. The user's password and second factor are unchanged. An activated user is told at both addresses; a user who has not activated is sent a new invitation at the new address. A user who signs in through single sign-on cannot be changed here. If the new address is in a domain the user's own organization signs in with through single sign-on, the user's next single sign-on links their account, after which they sign in only through it and their API keys are revoked.\n",
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "User ID",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 255,
+                    "description": "The new address. Trimmed and lower-cased before use."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email address changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "inviteSent": {
+                          "type": "boolean",
+                          "description": "Present only for a user who has not activated. Whether a new invitation was requested for the new address; delivery is not confirmed."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email"
+                      ]
+                    },
+                    "meta": {
+                      "type": "null",
+                      "nullable": true,
+                      "example": null
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`Validation Error`: the new email address is the same as the current one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`SSO_MANAGED_USER`: the user signs in through single sign-on. `Email Already Exists`: another account holds the address. `EMAIL_DOMAIN_FEDERATED_ELSEWHERE`: another organization signs in with the address's domain through single sign-on.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -24780,7 +25676,7 @@
             }
           },
           "400": {
-            "description": "User already activated",
+            "description": "`ALREADY_ACTIVATED`: the user has already activated, including a user who signs in through single sign-on.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24797,6 +25693,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`SSO_MANAGED_USER`: the user has not activated, and single sign-on closes password sign-in to them, so an invitation could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -24905,7 +25811,7 @@
       "post": {
         "operationId": "requestPasswordReset",
         "summary": "Request password reset",
-        "description": "Initiate password reset process by email (public endpoint)",
+        "description": "Initiate password reset process by email (public endpoint).\nA user who has activated is sent a reset link; a user who has not activated is sent their invitation again instead, since a reset link never activates anyone. The answer is the same either way.\n",
         "tags": [
           "Users"
         ],
@@ -24973,7 +25879,7 @@
       "post": {
         "operationId": "resetPassword",
         "summary": "Complete password reset",
-        "description": "Reset password using token from email (public endpoint)",
+        "description": "Reset password using token from email (public endpoint).\nThe token must be the one issued for this user; an unknown, expired or another user's token answers 403 `Invalid or expired token. Please try resetting again.`\nA live token whose user has not activated answers the same 403 and is not consumed: such a user sets a first password through the invitation.\nA live token whose user's tenants are all deleted answers 403 `Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`, and is not consumed.\n",
         "tags": [
           "Users"
         ],
@@ -25066,7 +25972,7 @@
       "post": {
         "operationId": "confirmUserEmail",
         "summary": "Confirm user email",
-        "description": "Confirm email and set password for new user invitation.\nFirst name and last name are required but may have been pre-populated at invite time.\nIf names were provided during invite, they can be omitted here (or overridden with new values).\n",
+        "description": "Confirm email and set password for new user invitation.\nFirst name and last name are required but may have been pre-populated at invite time.\nIf names were provided during invite, they can be omitted here (or overridden with new values).\nA user who has already activated is answered 400 `Your account has already been activated. Please log in to continue.` and the token is not consumed.\nA user whose tenants are all deleted is answered 403 `Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`, and the token is not consumed.\n",
         "tags": [
           "Users"
         ],
@@ -25310,7 +26216,7 @@
       "post": {
         "operationId": "bulkDeleteUsers",
         "summary": "Bulk delete users",
-        "description": "Delete multiple users by ID. Each deletion is attempted independently; partial success is possible.",
+        "description": "Delete multiple users by ID. Each deletion is attempted independently; partial success is possible. An item for a user who holds `platform-admin` fails, with code `LAST_PLATFORM_ADMIN` and `At least one platform admin must remain.`, when no other platform admin would remain; an item naming yourself fails with `You do not have permission to delete yourself.`, whatever the letter case of the id.\n",
         "tags": [
           "Users"
         ],
@@ -25421,7 +26327,7 @@
         },
         "responses": {
           "200": {
-            "description": "Bulk resend invite completed (may include partial failures)",
+            "description": "Bulk resend invite completed (may include partial failures); an item for a user who has already activated, including one who signs in through single sign-on, fails with the code `ALREADY_ACTIVATED`, and one who has not activated and whom single sign-on closes password sign-in to fails with `SSO_MANAGED_USER`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -25470,7 +26376,7 @@
       "post": {
         "operationId": "bulkAssignRoles",
         "summary": "Bulk assign role to users",
-        "description": "Assign a single role to multiple users. Each assignment is attempted independently; partial success is possible.",
+        "description": "Assign a single role to multiple users. The role is granted in your active tenant; the body names no tenant. Each assignment is attempted independently; partial success is possible. A user who is not a member of your active tenant, like a user you cannot reach, is reported in their item as `User not found`.",
         "tags": [
           "Users"
         ],
@@ -25543,7 +26449,14 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "The caller lacks `role:create` (`You do not have permission to perform this action. Please ask your administrator to validate your role assignments.`), or named a platform role, on any tenant (`Platform roles are changed on Staff and roles.`), or cannot assign the role in their active tenant because it is above their own privilege, grants a permission they do not hold, or is `partner` and that tenant is not a partner (`You cannot assign a role above your own privilege level`). Code `Insufficient Permissions`; the whole batch is refused.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -25902,6 +26815,9 @@
           },
           "401": {
             "description": "Invalid credentials"
+          },
+          "403": {
+            "description": "The user's tenants are all deleted (`Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`)"
           }
         }
       }
@@ -25913,6 +26829,11 @@
         "description": "Sign out and invalidate current session",
         "tags": [
           "Authentication"
+        ],
+        "security": [
+          {
+            "sessionAuth": []
+          }
         ],
         "responses": {
           "200": {
@@ -25987,6 +26908,9 @@
           },
           "401": {
             "description": "Invalid TOTP code or missing 2FA cookie"
+          },
+          "403": {
+            "description": "The user's tenants are all deleted (`Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`)"
           }
         }
       }
@@ -26080,6 +27004,9 @@
           },
           "401": {
             "description": "Invalid OTP code or missing 2FA cookie"
+          },
+          "403": {
+            "description": "The user's tenants are all deleted (`Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`)"
           }
         }
       }
@@ -26091,6 +27018,11 @@
         "description": "Enable TOTP (authenticator app) 2FA for the current user.\nReturns the TOTP URI to scan and one-time backup codes; confirm the\nsetup with /auth/two-factor/verify-totp. A user who already has a\nverified authenticator is refused; re-enrolment is disable, then enable.\n",
         "tags": [
           "Authentication"
+        ],
+        "security": [
+          {
+            "sessionAuth": []
+          }
         ],
         "requestBody": {
           "required": true,
@@ -26167,6 +27099,11 @@
         "tags": [
           "Authentication"
         ],
+        "security": [
+          {
+            "sessionAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -26220,6 +27157,11 @@
         "description": "Generate new backup codes for account recovery.\n**Warning:** This invalidates all previous backup codes.\nStore these codes securely - they are only shown once.\n",
         "tags": [
           "Authentication"
+        ],
+        "security": [
+          {
+            "sessionAuth": []
+          }
         ],
         "requestBody": {
           "required": true,
@@ -26341,6 +27283,9 @@
           },
           "401": {
             "description": "Invalid backup code or missing 2FA cookie"
+          },
+          "403": {
+            "description": "The user's tenants are all deleted (`Entity Deactivated`, `Your organization has been deactivated. Contact your administrator.`)"
           }
         }
       }
@@ -26349,7 +27294,7 @@
       "get": {
         "operationId": "getTwoFactorStatus",
         "summary": "Get 2FA Status",
-        "description": "Get the current 2FA configuration status for the authenticated user.\n\n- **enabled**: Always `true` (2FA is required for all users)\n- **hasTOTP**: Whether user has configured an authenticator app\n- **hasBackupCodes**: Whether user has backup codes generated\n\nIf `hasTOTP` is `false`, the user will use email OTP for 2FA verification.\nIf `hasTOTP` is `true`, the user can use either TOTP or email OTP.\n",
+        "description": "Get the current 2FA configuration status for the authenticated user.\n\n- **enabled**: A constant `true`; it is not read from the user\n- **hasTOTP**: Whether user has configured an authenticator app\n- **hasBackupCodes**: Whether user has backup codes generated\n- **hasPassword**: Whether the user holds a password\n- **passwordSignInAllowed**: Whether password sign-in is open to the user\n\nFor an API key, every field describes the key's owner.\n\nIf `hasTOTP` is `false`, the user will use email OTP for 2FA verification.\nIf `hasTOTP` is `true`, the user can use either TOTP or email OTP.\n",
         "tags": [
           "Authentication"
         ],
@@ -26367,10 +27312,17 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "enabled",
+                        "hasTOTP",
+                        "hasBackupCodes",
+                        "hasPassword",
+                        "passwordSignInAllowed"
+                      ],
                       "properties": {
                         "enabled": {
                           "type": "boolean",
-                          "description": "Whether 2FA is required (always true)",
+                          "description": "A constant `true`; it is not read from the user",
                           "example": true
                         },
                         "hasTOTP": {
@@ -26382,6 +27334,16 @@
                           "type": "boolean",
                           "description": "Whether user has backup codes generated",
                           "example": false
+                        },
+                        "hasPassword": {
+                          "type": "boolean",
+                          "description": "Whether the user holds a password: a live password credential exists.\nA user created through SSO who never set one has none, so a route\nthat asks for the current password cannot be completed. Says\nnothing about whether the password may be used; see\n`passwordSignInAllowed`.\n",
+                          "example": true
+                        },
+                        "passwordSignInAllowed": {
+                          "type": "boolean",
+                          "description": "Whether password sign-in is open to the user. `false` when the user is\nSSO-managed or holds a live SSO link, unless exactly one governing\ntenant resolves and it has turned on its password fallback; while\n`false`, password sign-in and password reset are refused; independent\nof `hasPassword`.\n",
+                          "example": true
                         }
                       }
                     }
@@ -26400,7 +27362,7 @@
       "post": {
         "operationId": "ssoLookup",
         "summary": "SSO Domain Discovery",
-        "description": "Identifier-first login step — determines whether an email's domain is\nfederated to an SSO provider.\n\n- Returns `federated: true` with a server-derived `redirectUrl` when the\n  domain has an active, enabled, domain-verified SSO provider.\n- Returns `federated: false` when there is no such provider, or when the\n  provider's domain has not been verified or is disabled.\n\n**Security notes:**\n- This endpoint answers \"is the DOMAIN federated?\", not \"does the USER exist?\".\n  Two different emails on the same domain return identical responses.\n- `redirectUrl` is server-derived from the provider record and server config.\n  It is never built from request input (no open redirect risk).\n- Rate-limited by IP to prevent domain enumeration.\n",
+        "description": "Identifier-first login step — determines whether an email's domain is\nfederated to an SSO provider.\n\n- Returns `federated: true` with the provider's `providerId` when the\n  domain has an active, enabled, domain-verified SSO provider. The caller\n  starts the sign-in by sending that `providerId` to `POST /auth/sign-in/sso`.\n- Returns `federated: false` when there is no such provider, or when the\n  provider's domain has not been verified or is disabled.\n\n**Security notes:**\n- This endpoint answers \"is the DOMAIN federated?\", not \"does the USER exist?\".\n  Two different emails on the same domain return identical responses.\n- `providerId` is read from the provider record, never from request input.\n- Rate-limited by IP to prevent domain enumeration.\n",
         "tags": [
           "Authentication"
         ],
@@ -26444,17 +27406,17 @@
                           "description": "Domain is federated",
                           "required": [
                             "federated",
-                            "redirectUrl"
+                            "providerId"
                           ],
                           "properties": {
                             "federated": {
                               "type": "boolean",
                               "example": true
                             },
-                            "redirectUrl": {
+                            "providerId": {
                               "type": "string",
-                              "description": "Server-derived SSO initiation URL",
-                              "example": "https://auth.example.com/v1/auth/sign-in/sso?providerId=my-provider"
+                              "description": "The provider to send to `POST /auth/sign-in/sso`",
+                              "example": "acme-okta"
                             }
                           }
                         },
@@ -26486,6 +27448,147 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/auth/sign-in/sso": {
+      "post": {
+        "operationId": "signInSso",
+        "summary": "Start SSO Sign-In",
+        "description": "Starts a sign-in through the tenant's identity provider. Better Auth's SSO plugin\nserves it; call it with the `providerId` that `POST /auth/sso/lookup` answered.\n\nThe answer is JSON, never a redirect: the caller sends the browser to `url`.\nFor an OIDC provider the response also sets a short-lived signed state cookie\n(`<prefix>.state`, five minutes) that the callback requires, so the browser\nitself must make the request, with credentials (`credentials: 'include'`).\nA SAML provider's response sets a `relay_state` cookie the callback does not require.\n\nAfter the identity provider, the browser returns to this API's callback, which\nsigns it in and sends it to `callbackURL`. On a failure the callback appends\n`error` (and usually `error_description`) to a URL and sends the browser there.\nThe list below is not closed: an OIDC identity provider's own `error` passes through\nas it was sent, so a page must show a general failure for a value it does not know.\n\n| `error` | Cause | Lands on |\n| --- | --- | --- |\n| `state_mismatch` | the state cookie is missing, expired (five minutes) or does not match | `errorCallbackURL` |\n| `state_mismatch` | the state record is gone (already used, or past its ten minutes and removed) | Better Auth's error page, `/v1/auth/error` |\n| `state_not_found` | the callback arrived without a `state` parameter | Better Auth's error page |\n| `internal_server_error` | the state record or the user could not be read | Better Auth's error page |\n| the identity provider's own value (for example `access_denied`) | the identity provider refused or failed the sign-in | `errorCallbackURL` |\n| `invalid_request` | the callback carried no authorization code | `errorCallbackURL` |\n| `invalid_state` | the provider's configuration changed between the start and the callback | `errorCallbackURL` |\n| `invalid_provider` | the provider is gone, or the token exchange, the ID token, the user info or the keys failed (`error_description` says which) | `errorCallbackURL` |\n| `discovery_failed` | the provider's stored endpoints are incomplete and discovery failed, or an endpoint failed the address check | `errorCallbackURL` |\n| `account not linked` | an account with that email exists, and the provider's domain is not verified for it or the account's email is not verified | `errorCallbackURL` |\n| `unable to link account`, `unable to update account`, `unable to create user`, `unable to create session` | the account or the session could not be written | `errorCallbackURL` |\n| `SSO_PROVIDER_CHANGED` | the provider changed while the account was being linked | `errorCallbackURL` |\n| `invalid_saml_response`, `unsolicited_response`, `replay_detected`, `saml_error` | SAML only: the assertion failed a check | `errorCallbackURL` |\n| `account_not_linked`, `unable_to_link_account`, `unable_to_update_account`, `unable_to_create_user`, `unable_to_create_session` | SAML only: as the OIDC rows above, with underscores | `callbackURL`, not `errorCallbackURL` |\n| `invalid_state` | SAML only: the relay state is expired or unreadable (`invalid_or_expired_relay_state`), or names another provider | `errorCallbackURL`; for an unreadable relay state, the API's own origin |\n| `sso_provider_unavailable` | this platform's provisioning: the provider is disabled, deleted or unknown | `errorCallbackURL` |\n| `sso_domain_not_verified` | this platform's provisioning: the provider's domain is not verified | `errorCallbackURL` |\n| `sso_identifier_not_email` | this platform's provisioning: the identity provider sent no email address | `errorCallbackURL` |\n| `sso_email_outside_domain` | this platform's provisioning: the email is outside the provider's verified domain | `errorCallbackURL` |\n| `sso_signup_disabled` | this platform's provisioning: the tenant does not accept new users through SSO | `errorCallbackURL` |\n| `sso_account_in_other_tenant` | this platform's provisioning: the account has a membership of another tenant, or a role bound to a tenant outside the provider tenant's lineage (neither it, nor beneath it, nor above it) | `errorCallbackURL` |\n| `sso_tenant_deactivated` | this platform's session gate: every tenant the account is a live member of is deleted | `errorCallbackURL` |\n| `sso_sign_in_failed` | this platform's provisioning or the session after it: the user's account is deleted, the default role could not be assigned, the provider's id is reserved, a database error, no provisioning verdict, or the session could not be finished | `errorCallbackURL` |\n\nWithout `errorCallbackURL`, every row that lands on `errorCallbackURL` lands on\nBetter Auth's error page instead. The eight `sso_*` values are this platform's own\nrefusals: each is a 302 carrying `error` alone, never `error_description`. A\nrefusal in provisioning sets no session cookie; a failure after the session is\nissued deletes the session and sends an expiring session cookie. The address is\nthe `errorCallbackURL` the sign-in started with: an absolute one is used as it is,\na relative one is resolved against this API's address and used only when it stays\non this API's origin (else Better Auth's error page), an `error` it already\ncarries is replaced, and the `Location` is always absolute. A SAML refusal never\nfalls back to `callbackURL`.\n\nErrors from this route, in the order they are checked: the API's CORS check (403\n`Access Denied`, \"Origin not allowed\", in the API's envelope); a body over 5 KB\n(413 `Payload Too Large`, in the API's envelope); when CSRF protection is enabled\nand the request carries a cookie, the API's CSRF check (403); Better Auth's rate\nlimit (429); when the\nrequest carries a cookie, Better Auth's origin check (403 `MISSING_OR_NULL_ORIGIN`\nor `INVALID_ORIGIN`); an untrusted `callbackURL`, `errorCallbackURL` or\n`newUserCallbackURL`, which must each be an absolute URL on a trusted origin or a\nrelative path, which resolves against this API's host (403; 400 when one is not a\nstring); a `providerId` that is a built-in account provider id in any letter case\n(403 \"This single sign-on provider cannot be used.\", from this API's before-hook,\nwhich runs before the body schema); the body schema\n(400 `VALIDATION_ERROR`); then the handler. Better Auth's bodies are\n`{ \"code\", \"message\" }` or `{ \"message\" }`, not this API's envelope.\n",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "providerId",
+                  "callbackURL"
+                ],
+                "properties": {
+                  "providerId": {
+                    "type": "string",
+                    "description": "The `providerId` answered by `POST /auth/sso/lookup`",
+                    "example": "acme-okta"
+                  },
+                  "callbackURL": {
+                    "type": "string",
+                    "description": "Where the browser is sent after sign-in; an absolute URL on a trusted origin, or a relative path, which resolves against this API's host because the callback redirects from there, so a console sends an absolute URL",
+                    "example": "https://console.example.com/sso/landing"
+                  },
+                  "errorCallbackURL": {
+                    "type": "string",
+                    "description": "Where the browser is sent when sign-in fails, with `error` appended; an absolute URL on a trusted origin, or a relative path, which resolves against this API's host because the callback redirects from there, so a console sends an absolute URL",
+                    "example": "https://console.example.com/login"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sign-in started; send the browser to `url`. For an OIDC provider the response sets the state cookie.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The signed state cookie (OIDC) or the relay-state cookie (SAML)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "redirect"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "The identity provider's authorization URL (OIDC) or the SAML request URL"
+                    },
+                    "redirect": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`{ \"code\": \"VALIDATION_ERROR\", \"message\": \"[body.callbackURL] ...\" }` for a body the schema refuses;\n`{ \"message\": \"Invalid callbackURL: expected a string\" }` (the same for errorCallbackURL and newUserCallbackURL);\n`{ \"message\": \"email, organizationSlug, domain or providerId is required\" }`;\n`{ \"message\": \"Invalid OIDC configuration. Authorization URL not found.\" }`;\n`{ \"code\": \"<discovery code>\", \"message\": \"...\" }` when the provider's stored endpoints are\nincomplete and discovery fails, or an endpoint fails the address check;\nfor a SAML provider `{ \"message\": \"Invalid SAML configuration\" }`, `\"Invalid SAML request\"` or\n`\"additionalParams is not supported for SAML providers; ...\"`; `{ \"message\": \"Invalid SSO provider\" }`.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`{ \"code\": \"INVALID_CALLBACK_URL\", \"message\": \"Invalid callbackURL\" }`,\n`{ \"code\": \"INVALID_ERROR_CALLBACK_URL\", \"message\": \"Invalid errorCallbackURL\" }`,\n`{ \"code\": \"INVALID_NEW_USER_CALLBACK_URL\", \"message\": \"Invalid newUserCallbackURL\" }`;\nwith a cookie, `{ \"code\": \"MISSING_OR_NULL_ORIGIN\", \"message\": \"Missing or null Origin\" }` or\n`{ \"code\": \"INVALID_ORIGIN\", \"message\": \"Invalid origin\" }`, and before those, when CSRF protection\nis enabled, the API's `{ \"message\": \"CSRF validation failed: missing origin\" }` or\n`{ \"message\": \"CSRF validation failed: invalid origin\" }`;\nthe API's CORS refusal is `Access Denied`, \"Origin not allowed\", in the API's envelope.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`{ \"message\": \"No provider found for the issuer\" }`: no provider has that `providerId`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`Payload Too Large`, \"Request payload exceeds the maximum allowed size\", in the API's envelope: the body is over 5 KB."
+          },
+          "429": {
+            "description": "`{ \"message\": \"Too many requests. Please try again later.\" }`, with the header `X-Retry-After`."
+          },
+          "500": {
+            "description": "The state could not be stored; the body is empty."
+          },
+          "502": {
+            "description": "`{ \"code\": \"discovery_timeout\" }` or `{ \"code\": \"discovery_unexpected_error\" }` with a message: runtime discovery failed, for a provider whose stored endpoints are incomplete."
           }
         }
       }
@@ -27038,7 +28141,7 @@
                     "description": "Output format. `jsonl_bundle` is a verifiable, segment-aligned JSONL archive; `pdf_summary` is a human-readable summary."
                   },
                   "filters": {
-                    "type": "object",
+                    "$ref": "#/components/schemas/AuditExportFilters",
                     "description": "Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter`, `occurredBefore` and `resourceGroupId` are rejected with 422: the export window sets the time range, free-text search is limited to the interactive explorer, and an export always covers the whole entity — it is gated on the entity-wide `resource-group:bypass` grant — so it cannot be narrowed to a single resource group.\n"
                   }
                 }
@@ -27072,7 +28175,7 @@
             }
           },
           "400": {
-            "description": "Validation error (window order, span, or unknown fields)"
+            "description": "The window falls entirely outside the retention period (`EXPORT_WINDOW_OUTSIDE_RETENTION`)"
           },
           "401": {
             "description": "Authentication required"
@@ -27082,6 +28185,9 @@
           },
           "409": {
             "description": "Too many export jobs already in progress for your tenant"
+          },
+          "422": {
+            "description": "Validation error (window order, span, unknown fields, or filters the format or the export refuses)"
           },
           "503": {
             "description": "Audit exports are not enabled on this environment (`AUDIT_EXPORTS_DISABLED`)"
@@ -27267,8 +28373,8 @@
                     "description": "Output format for each generated export."
                   },
                   "filters": {
-                    "type": "object",
-                    "description": "Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter` and `occurredBefore` are rejected: the export window sets the time range, and free-text search is limited to the interactive explorer.\n"
+                    "$ref": "#/components/schemas/AuditExportFilters",
+                    "description": "Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter`, `occurredBefore` and `resourceGroupId` are rejected with 422: the export window sets the time range, free-text search is limited to the interactive explorer, and an export always covers the whole entity, so it cannot be narrowed to a single resource group.\n"
                   },
                   "recipients": {
                     "type": "array",
@@ -27303,13 +28409,16 @@
             }
           },
           "400": {
-            "description": "Validation error (missing cadence field, unknown keys, or no recipients available)"
+            "description": "No recipients were sent and the caller's account has no email on file to default to"
           },
           "401": {
             "description": "Authentication required"
           },
           "403": {
             "description": "Insufficient permissions (requires audit-log:manage and entity-level resource-group:bypass)"
+          },
+          "422": {
+            "description": "Validation error (missing cadence field, unknown keys, or filters the format or the export refuses)"
           },
           "503": {
             "description": "Audit exports are not enabled on this environment (`AUDIT_EXPORTS_DISABLED`)"
@@ -27500,8 +28609,13 @@
                     ]
                   },
                   "filters": {
-                    "type": "object",
-                    "description": "Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter` and `occurredBefore` are rejected: the export window sets the time range, and free-text search is limited to the interactive explorer.\n"
+                    "nullable": true,
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/AuditExportFilters"
+                      }
+                    ],
+                    "description": "Explorer-style filters narrowing which events the export covers. Accepted only for `pdf_summary` — a `jsonl_bundle` is verified against the signed daily manifests, so it must contain every row in the window and a filtered request is rejected with 422. Supported keys: category, action, actions, outcome, actorUserId, targetType, targetId, jobId, privilegedOnly, dataExposureOnly. `search`, `occurredAfter`, `occurredBefore` and `resourceGroupId` are rejected with 422: the export window sets the time range, free-text search is limited to the interactive explorer, and an export always covers the whole entity, so it cannot be narrowed to a single resource group. `null` clears the stored filters; omitting the key keeps them.\n"
                   },
                   "recipients": {
                     "type": "array",
@@ -27538,9 +28652,6 @@
               }
             }
           },
-          "400": {
-            "description": "Validation error"
-          },
           "401": {
             "description": "Authentication required"
           },
@@ -27549,6 +28660,9 @@
           },
           "404": {
             "description": "Export schedule not found or not accessible"
+          },
+          "422": {
+            "description": "Validation error (missing cadence field, unknown keys, or filters the format or the export refuses)"
           }
         }
       },
@@ -27629,7 +28743,7 @@
                     "description": "Human-readable label for the saved filter."
                   },
                   "filters": {
-                    "type": "object",
+                    "$ref": "#/components/schemas/AuditEventFilters",
                     "description": "Explorer-style filters identifying which events the query matches. Accepts the explorer's filter keys — category, action, actions, outcome, actorUserId, targetType, targetId, jobId, search, privilegedOnly, dataExposureOnly — where `actions` matches any of several exact actions.\n`occurredAfter` and `occurredBefore` are accepted but not used when the query drives an alert: each evaluation pass reads the window since its own watermark, so a stored time bound would either duplicate or silently suppress deliveries.\n"
                   }
                 }
@@ -27656,9 +28770,6 @@
               }
             }
           },
-          "400": {
-            "description": "Validation error (missing name/filters or unknown keys)"
-          },
           "401": {
             "description": "Authentication required"
           },
@@ -27667,6 +28778,9 @@
           },
           "409": {
             "description": "Saved-query quota reached (maximum 20 per tenant)"
+          },
+          "422": {
+            "description": "Validation error (missing name/filters or unknown keys)"
           }
         }
       },
@@ -27829,7 +28943,7 @@
                     "maxLength": 255
                   },
                   "filters": {
-                    "type": "object",
+                    "$ref": "#/components/schemas/AuditEventFilters",
                     "description": "Same filter vocabulary as create. Replaces the stored set outright — a PUT omitting a previously-saved key clears it.\n"
                   }
                 }
@@ -27856,9 +28970,6 @@
               }
             }
           },
-          "400": {
-            "description": "Validation error"
-          },
           "401": {
             "description": "Authentication required"
           },
@@ -27867,6 +28978,9 @@
           },
           "404": {
             "description": "Saved query not found or not accessible"
+          },
+          "422": {
+            "description": "Validation error"
           }
         }
       },

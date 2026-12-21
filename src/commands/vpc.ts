@@ -212,8 +212,6 @@ export function registerVpc(program: Command): void {
           'resource/vpcs',
           {
             datacenterId: opts.datacenter ? await resolveDatacenterId(opts.datacenter) : undefined,
-            // Flat, not nested under filter[...]: this listing takes a flat
-            // key, unlike the resource endpoints.
             status: opts.status,
             search: opts.search,
             sort: opts.sort,

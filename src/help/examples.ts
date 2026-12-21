@@ -1078,6 +1078,10 @@ export const COMMAND_EXAMPLES: Record<string, HelpExample[] | undefined> = {
       lines: ['gpcn custom-image upload ./disk.iso --name "Alpine 3.20" --deploy CHI-1 --wait'],
       description: 'Upload, deploy, and wait for the deployment',
     },
+    {
+      lines: ['gpcn custom-image upload ./disk.qcow2 --disk-controller sata --network-adapter e1000'],
+      description: 'Upload an image that has no VirtIO drivers',
+    },
   ],
   'custom-image update': [
     {

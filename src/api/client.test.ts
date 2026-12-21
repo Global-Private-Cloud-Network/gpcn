@@ -39,11 +39,9 @@ afterEach(() => {
 });
 
 describe('buildSearchParams', () => {
-  it('nests filters the way the API parses them', () => {
-    // Sent flat, the API silently strips them and returns unfiltered results.
-    const qs = buildSearchParams({ filter: { datacenterId: 'dc-1', status: 'running' } });
-    expect(qs.get('filter[datacenterId]')).toBe('dc-1');
-    expect(qs.get('filter[status]')).toBe('running');
+  it('sends each filter under its own name', () => {
+    const qs = buildSearchParams({ datacenterId: 'dc-1', status: 'running' });
+    expect(qs.toString()).toBe('datacenterId=dc-1&status=running');
   });
 
   it('keeps pagination and search at the top level', () => {
@@ -53,10 +51,8 @@ describe('buildSearchParams', () => {
   });
 
   it('drops undefined instead of sending the string "undefined"', () => {
-    const qs = buildSearchParams({ search: undefined, filter: { datacenterId: undefined, status: 'running' } });
-    expect(qs.has('search')).toBe(false);
-    expect(qs.has('filter[datacenterId]')).toBe(false);
-    expect(qs.get('filter[status]')).toBe('running');
+    const qs = buildSearchParams({ search: undefined, datacenterId: undefined, status: 'running' });
+    expect(qs.toString()).toBe('status=running');
   });
 
   it('serializes arrays comma-separated', () => {

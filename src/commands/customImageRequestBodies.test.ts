@@ -152,6 +152,47 @@ describe('custom-image upload', () => {
     expect((post.mock.calls[0][1] as Record<string, unknown>).uefi).toBe(true);
   });
 
+  it.each([
+    ['image.img', 'qcow2'],
+    ['image.raw', 'qcow2'],
+    ['image.qcow2', 'qcow2'],
+  ])('sends a QCOW2 file named %s as %s', async (filename, format) => {
+    const file = nodePath.join(dir, filename);
+    writeFileSync(file, Buffer.concat([Buffer.from([0x51, 0x46, 0x49, 0xfb]), Buffer.alloc(60)]));
+    await run(['custom-image', 'upload', file]);
+    expect(post.mock.calls[0][1]).toMatchObject({ filename, format, imageType: 'template' });
+  });
+
+  it('sends an .img with no QCOW2 signature as raw, one shorter than the signature included', async () => {
+    const file = nodePath.join(dir, 'image.img');
+    for (const bytes of [Buffer.alloc(64, 7), Buffer.from([0x51, 0x46])]) {
+      post.mockClear();
+      routeUploadPosts();
+      writeFileSync(file, bytes);
+      await run(['custom-image', 'upload', file]);
+      expect(post.mock.calls[0][1]).toMatchObject({ format: 'raw' });
+    }
+  });
+
+  it('sends VirtIO hardware unless told otherwise', async () => {
+    await run(['custom-image', 'upload', isoPath]);
+    expect(post.mock.calls[0][1]).toMatchObject({ diskController: 'virtio', networkAdapter: 'virtio' });
+
+    post.mockClear();
+    routeUploadPosts();
+    await run(['custom-image', 'upload', isoPath, '--disk-controller', 'sata', '--network-adapter', 'e1000']);
+    expect(post.mock.calls[0][1]).toMatchObject({ diskController: 'sata', networkAdapter: 'e1000' });
+  });
+
+  it.each([
+    ['--disk-controller', 'ide', "Unknown disk controller 'ide'. Use: virtio, sata"],
+    ['--network-adapter', 'rtl8139', "Unknown network adapter 'rtl8139'. Use: virtio, e1000"],
+  ])('refuses an unknown %s before uploading anything', async (flag, value, message) => {
+    await expect(run(['custom-image', 'upload', isoPath, flag, value])).rejects.toThrow();
+    expect(errors.join('\n')).toContain(message);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('finalizes with parts only — the uploadId is not accepted back', async () => {
     // complete-multipart takes `parts` alone; the API tracks the uploadId
     // itself from the image id in the URL.
@@ -322,6 +363,22 @@ describe('custom-image update', () => {
     expect(put.mock.calls[0][1]).toEqual({ config: { type: 'cloud-init' } });
   });
 
+  it('sends the hardware settings of one image', async () => {
+    await run(['custom-image', 'update', 'Example Template', '--disk-controller', 'sata']);
+    expect(put.mock.calls[0][1]).toEqual({ diskController: 'sata' });
+
+    put.mockClear();
+    await run(['custom-image', 'update', 'Example Template', '--network-adapter', 'e1000']);
+    expect(put.mock.calls[0][1]).toEqual({ networkAdapter: 'e1000' });
+  });
+
+  it('refuses to apply a hardware setting to several images at once', async () => {
+    await expect(
+      run(['custom-image', 'update', 'Example Template', 'Example Rescue ISO', '--disk-controller', 'sata']),
+    ).rejects.toThrow();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('refuses an update with nothing in it', async () => {
     await expect(run(['custom-image', 'update', 'Example Template'])).rejects.toThrow();
     expect(put).not.toHaveBeenCalled();
@@ -396,7 +453,25 @@ describe('custom-image delete', () => {
   });
 });
 
+describe('custom-image list', () => {
+  it('sends its filters under their own names', async () => {
+    await run(['custom-image', 'list', '--datacenter', 'CHI-1', '--type', 'iso', '--active']);
+    const call = getCalls.find(([path]) => path === 'resource/custom-images');
+    expect(call?.[1]).toMatchObject({ datacenterId: DC_ID, imageType: 'iso', active: 'true' });
+  });
+});
+
 describe('custom-image get', () => {
+  it('shows the hardware settings, and says when the data center decides', async () => {
+    const path = `resource/custom-images/${CUSTOM_IMAGE_ID}`;
+    detailOverrides.set(path, { id: CUSTOM_IMAGE_ID, deployments: [], diskController: 'sata', networkAdapter: null });
+    await run(['custom-image', 'get', 'Example Template']);
+
+    const out = plainOutput();
+    expect(out).toMatch(/Disk controller\s+sata$/m);
+    expect(out).toMatch(/Network adapter\s+data center default$/m);
+  });
+
   it('says which job holds the custom image and why its last job failed', async () => {
     const holder = '0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d04';
     detailOverrides.set(`resource/custom-images/${CUSTOM_IMAGE_ID}`, {

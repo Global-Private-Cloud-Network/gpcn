@@ -172,7 +172,7 @@ describe('role delete', () => {
 });
 
 describe('audit-log events', () => {
-  it('sends filters as flat query keys, not the nested filter[...] the resource endpoints take', async () => {
+  it('sends filters as flat query keys, not nested under filter[...]', async () => {
     // The two conventions live side by side in the same API. Nesting these
     // would be a 400 here rather than a silently unfiltered list — the louder
     // failure, but still the wrong request.
